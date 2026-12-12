@@ -212,14 +212,17 @@ microsnander [options]
                 0xFF; after -r: read again, and save only if both reads are the same
  -c <filename>  compare the chip with the file, nothing written (from -a, as long as
                 the file or -l)
- -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected)
+ -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
+                i2c[:/dev/i2c-N]: the I2C bus of Linux (default /dev/i2c-1, that of a
+                Raspberry Pi), for -m sigmastar and -q only
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
                 this clock): 100K, 50K, 20K, 10K, 5K, 2K, 1K (default: its fixed clock);
-                with -m sigmastar the I2C clock: 20K, 100K (default), 400K, 750K
+                with -m sigmastar the I2C clock: 20K, 100K (default), 400K, 750K;
+                none with -P i2c, its driver sets it
  -m sigmastar   the flash of a SigmaStar board through the ISP of its SoC: the SoC's UART
-                (TX to SDA, RX to SCL, GND) on the I2C of the CH341A or the CH347
+                (TX to SDA, RX to SCL, GND) on the I2C of the CH341A, the CH347 or -P i2c
  -q             list the addresses that answer on the I2C of the programmer (alone, or
                 before the operation: -m sigmastar -i -q)
  -W [addr:]port web mode: a page with Detect, Read, Erase, Write, Registers
@@ -606,7 +609,8 @@ bootloader ([OpenIPC wiki: SigmaStar unbrick](https://github.com/OpenIPC/wiki/bl
   The black CH341A board puts 5 V on SDA and SCL unless it is modified for 3.3 V: the UART of the
   SoC is not made for that.
 - The I2C master is that of the CH341A or the CH347 (CH347T in mode 1, CH347F), chosen as always
-  with `-P` or by itself; the EZP programmers have no I2C.
+  with `-P` or by itself; the EZP programmers have no I2C. Or the I2C bus of Linux itself, such as
+  that of a Raspberry Pi, with `-P i2c` ([below](#through-the-i2c-of-a-raspberry-pi)).
 - `-S` is the I2C clock in this mode: `20K`, `100K` (default), `400K`, `750K`.
 - `-q` lists the I2C addresses that answer, to check the wiring (the bridge is at `0x49`, the
   debug port of the SoC at `0x59`, which may stay silent until it is unlocked): alone, or before
@@ -624,6 +628,50 @@ microsnander -m sigmastar -w u-boot.bin -v       # a working loader
 
 It is slow: the data goes over I2C, about 20-25 bytes a transaction. A loader of a few
 hundred KB is minutes; a whole 16 MB chip is much longer.
+
+### Through the I2C of a Raspberry Pi
+
+`-P i2c` takes the I2C bus of Linux (`/dev/i2c-1`, the i2c-dev driver) as the I2C master,
+with no programmer on USB; `-P i2c:/dev/i2c-N` takes another bus. It works only with
+`-m sigmastar` and `-q`: it has no SPI of its own, so other operations, `-W` and the Android
+app do not use it.
+
+- Wires, at 3.3 V: TX of the board to GPIO2 / SDA1 (pin 3), RX of the board to GPIO3 / SCL1
+  (pin 5), GND to GND (pin 6). The Pi already has 1.8 kΩ pull-ups to 3.3 V on these two pins.
+  The board is powered on its own.
+- To see the boot log too, the TX of the board can also go to the UART RX of the Pi, GPIO15
+  (pin 10). Do not connect the TX of the Pi (GPIO14) to the RX of the board: that line is SCL.
+- Turn the I2C on: `sudo raspi-config`, Interface Options, I2C; or in `config.txt`
+  (`/boot/firmware/config.txt`, `/boot/config.txt` on older systems) `dtparam=i2c_arm=on`,
+  and the `i2c-dev` module (`sudo modprobe i2c-dev`). The clock is set there too, not with
+  `-S`: `dtparam=i2c_arm_baudrate=100000`, then a reboot. `-S` with `-P i2c` is refused.
+- Access to `/dev/i2c-1`: run as root, or as a user of the `i2c` group
+  (`sudo usermod -aG i2c "$USER"`, then log in again).
+- Check the wiring: `i2cdetect -y 1` (from i2c-tools) or `microsnander -P i2c -q` must show
+  `49`.
+- The I2C controller of the Raspberry Pi 1 to 4 (BCM2835 and the later chips with the same
+  controller) does not handle clock stretching correctly. It is not known whether the
+  SigmaStar bridge stretches the clock; if reads fail or `-r -v` finds that two reads differ,
+  use the software I2C on the same pins, which also gives a `/dev/i2c-N`: in `config.txt`
+  replace `dtparam=i2c_arm=on` with `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=2,i2c_gpio_scl=3`
+  and use `-P i2c:/dev/i2c-3`. Or use a Raspberry Pi 5, whose I2C is in its RP1 chip.
+- `-q` asks each address the way the CH341A does: the address with the read bit, no data. A bus
+  that takes no transaction without data (that of a Raspberry Pi 5) reads one byte instead, as
+  `i2cdetect -r` does.
+
+```sh
+microsnander -P i2c -m sigmastar -i -q              # 0x49 must answer, then the flash
+microsnander -P i2c -m sigmastar -r backup.bin      # back it up first
+microsnander -P i2c -m sigmastar -a 0 -l 0x40000 -e # the loader part, then
+microsnander -P i2c -m sigmastar -w u-boot.bin -v   # a working loader
+```
+
+Here a transaction carries up to 64 bytes, but the clock of the bus stays the limit:
+at 100 kHz no more than about 11 KB a second.
+
+flashrom reaches the same bridge through `/dev/i2c-N` with its `mstarddc_spi` programmer, but
+for SPI NOR only, without the unlock of the debug port at `0x59`, and it resets the SoC at the
+end unless given `noreset=1`. Here SPI NAND works too.
 
 ## Supported chips
 

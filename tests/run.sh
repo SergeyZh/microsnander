@@ -11,7 +11,9 @@
 # ezp.c against a fake libusb (tests/ezpsim.c): the EZP commands and streams;
 # spi_controller.c against a recording programmer (tests/spisim.c): short
 # writes held while CS is low go out in one transfer; web.c with a fake
-# flash (tests/websim.c): the requests, the operations, the dump names.
+# flash (tests/websim.c): the requests, the operations, the dump names;
+# i2cdev.c (-P i2c) against a fake i2c-dev (tests/i2cdevsim.c): the I2C
+# messages, the probe, the SigmaStar ISP over it, no chip search without it.
 # The brass fonts of the web page and the Android app match brand's
 # (tests/fonts.sha256).
 #
@@ -30,6 +32,7 @@ ${CC:-cc} -std=gnu99 -Wall -Werror -O1 -I"$T/../src" ${LIBUSB_CFLAGS:-} -o "$W/e
 ${CC:-cc} -std=gnu99 -Wall -Werror -O1 -I"$T/../src" -o "$W/spisim" "$T/spisim.c" || exit 1
 ${CC:-cc} -std=gnu99 -Wall -Werror -O1 -I"$T/../src" -o "$W/usbfssim" "$T/usbfssim.c" || exit 1
 ${CC:-cc} -std=gnu99 -Wall -Werror -O1 -I"$T/../src" -o "$W/ispsim" "$T/ispsim.c" || exit 1
+${CC:-cc} -std=gnu99 -Wall -Werror -O1 -I"$T/../src" -o "$W/i2cdevsim" "$T/i2cdevsim.c" "$T/../src/timer.c" || exit 1
 make -s -C "$T/../src" web_page.h web_fonts.h || exit 1
 ${CC:-cc} -std=gnu99 -Wall -Werror -O1 -I"$T/../src" -o "$W/websim" "$T/websim.c" -pthread || exit 1
 cd "$W"; B=./ms; fail=0
@@ -99,6 +102,22 @@ t 0 "-m sigmastar -i -q"               $B -m sigmastar -i -q
 $B -m sigmastar -i -q | grep -q '^40: .* 49 ' && $B -m sigmastar -i -q | grep -q 'SigmaStar ISP through' && echo "ok   -q before -i: the bus, then the operation" || { echo "FAIL -q with -i"; fail=1; }
 $B -q | grep -q '^40: .* 49 ' && $B -q | grep -q '^50: .* 59 ' && $B -q | grep -q '^00: -- ' && echo "ok   -q lists the I2C addresses that answer" || { echo "FAIL -q"; fail=1; }
 $B -h | grep -q '^ -m sigmastar' && $B -h | grep -q '^ -q ' && echo "ok   -h lists -m and -q" || { echo "FAIL -h without -m/-q"; fail=1; }
+t 0 "-P i2c -m sigmastar -i"          $B -P i2c -m sigmastar -i
+t 0 "-P i2c:/dev/i2c-3 -m sigmastar -i" $B -P i2c:/dev/i2c-3 -m sigmastar -i
+t 1 "-P i2c: without a device"        $B -P i2c: -m sigmastar -i
+t 0 "-P i2c -q"                       $B -P i2c -q
+t 0 "-P i2c -m sigmastar -r"          $B -P i2c -m sigmastar -r x.bin
+t 1 "-P i2c -m sigmastar, nothing at 0x49" MS_I2C=none $B -P i2c -m sigmastar -i
+t 1 "-P i2c without -m sigmastar"     $B -P i2c -i
+t 1 "-P i2c -r without -m sigmastar"  $B -P i2c -r x.bin
+t 1 "-P i2c -m sigmastar -S 400K"     $B -P i2c -m sigmastar -S 400K -i
+t 1 "-P i2c -q -S 100K"               $B -P i2c -q -S 100K
+t 1 "-W with -P i2c is an error"      $B -W 8080 -P i2c
+$B -P i2c -i | grep -q 'goes with -m sigmastar, or with -q alone' && echo "ok   -P i2c alone says it needs -m sigmastar or -q" || { echo "FAIL -P i2c message"; fail=1; }
+$B -P i2c -m sigmastar -S 100K -i | grep -q 'dtparam=i2c_arm_baudrate' && echo "ok   -S with -P i2c says where its clock is set" || { echo "FAIL -P i2c -S message"; fail=1; }
+$B -P i2c -m sigmastar -i -q | grep -q '^40: .* 49 ' && $B -P i2c -m sigmastar -i | grep -q 'SigmaStar ISP through the I2C of the host (/dev/i2c-1)' && echo "ok   -P i2c: the bus, then the ISP through it" || { echo "FAIL -P i2c -q -i"; fail=1; }
+$B -P i2c -m sigmastar -i | grep -q '5 V on SDA' && { echo "FAIL -P i2c: the CH341A 5 V warning"; fail=1; } || echo "ok   -P i2c: no CH341A 5 V warning"
+$B -h | grep -q 'i2c\[:/dev/i2c-N\]' && echo "ok   -h lists -P i2c" || { echo "FAIL -h without -P i2c"; fail=1; }
 MS_PROGRAMMER=1 $B -P ch347 -i | grep -q '^programmer: ch347' && MS_PROGRAMMER=1 $B -i | grep -q '^programmer: ch341a' && echo "ok   -P chooses the programmer, auto by default" || { echo "FAIL programmer choice"; fail=1; }
 $B -h | grep -q '^ -P ' && $B -h | grep -q '^ -S ' && echo "ok   -h lists -P and -S" || { echo "FAIL -h without -P/-S"; fail=1; }
 v=$($B --version) && [ "$v" = "MicroSNANDer $(sed -n 's/^#define _VER\t"\(.*\)"/\1/p' "$T/../src/main.c")" ] && echo "ok   --version prints the version, exit 0" || { echo "FAIL --version"; fail=1; }
@@ -290,6 +309,8 @@ grep -a '^ok\|^FAIL' spisim.log
 grep -a '^ok\|^FAIL' usbfssim.log
 ./ispsim > ispsim.log 2>&1 || fail=1
 grep -a '^ok\|^FAIL' ispsim.log
+./i2cdevsim > i2cdevsim.log 2>&1 || fail=1
+grep -a '^ok\|^FAIL' i2cdevsim.log
 ./websim > websim.log 2>&1 || fail=1
 grep -a '^ok\|^FAIL' websim.log
 # the fonts, byte for byte as brand gives them

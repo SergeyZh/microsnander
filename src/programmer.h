@@ -1,5 +1,5 @@
 /*
- * programmer.h — the USB programmers and the choice of one.
+ * programmer.h — the programmers (on USB, or the I2C bus of Linux) and the choice of one.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,7 +16,7 @@ struct flash_cmd;
 struct programmer {
 	const char *key;		/* -P name */
 	const char *name;
-	unsigned short vid, pid[3];	/* USB IDs; 0: unused */
+	unsigned short vid, pid[3];	/* USB IDs; 0: unused (vid 0: not on USB) */
 	int (*init)(void);
 	int (*shutdown)(void);
 	int (*send)(unsigned int writecnt, unsigned int readcnt, const unsigned char *writearr, unsigned char *readarr);
@@ -26,7 +26,8 @@ struct programmer {
 	   flash operations itself (no send/cs); returns the chip size or -1 */
 	long (*flash_init)(struct flash_cmd *cmd);
 	/* its I2C master, for the SigmaStar ISP (-m sigmastar) and -q; NULL: none.
-	   speed: 0 20 kHz, 1 100 kHz, 2 400 kHz, 3 750 kHz. A write or a read is
+	   speed: 0 20 kHz, 1 100 kHz, 2 400 kHz, 3 750 kHz (NULL: its clock is set
+	   outside, the I2C bus of Linux). A write or a read is
 	   one I2C transaction (START, address, data, STOP) of up to i2c_max
 	   bytes; a read of 0 bytes only tells whether the address answers.
 	   0, or -1 (also on NACK; a CH341A write does not see one). */
@@ -43,6 +44,7 @@ struct programmer {
 extern const struct programmer *programmer;	/* the one in use */
 
 int programmer_select(const char *name);	/* -P; -1: unknown name */
+const struct programmer *programmer_chosen(void);	/* the one of -P, not open yet; NULL: auto */
 const char *programmer_names(void);
 /* speed: -S, or NULL. -1: none found; -2: refused (several found and no -P,
    no settable clock, or a clock it does not take); -3: the USB devices

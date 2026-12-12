@@ -215,14 +215,17 @@ microsnander [options]
                 0xFF; after -r: read again, and save only if both reads are the same
  -c <filename>  compare the chip with the file, nothing written (from -a, as long as
                 the file or -l)
- -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected)
+ -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
+                i2c[:/dev/i2c-N]: the I2C bus of Linux (default /dev/i2c-1, that of a
+                Raspberry Pi), for -m sigmastar and -q only
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
                 this clock): 100K, 50K, 20K, 10K, 5K, 2K, 1K (default: its fixed clock);
-                with -m sigmastar the I2C clock: 20K, 100K (default), 400K, 750K
+                with -m sigmastar the I2C clock: 20K, 100K (default), 400K, 750K;
+                none with -P i2c, its driver sets it
  -m sigmastar   the flash of a SigmaStar board through the ISP of its SoC: the SoC's UART
-                (TX to SDA, RX to SCL, GND) on the I2C of the CH341A or the CH347
+                (TX to SDA, RX to SCL, GND) on the I2C of the CH341A, the CH347 or -P i2c
  -q             list the addresses that answer on the I2C of the programmer (alone, or
                 before the operation: -m sigmastar -i -q)
  -W [addr:]port web mode: a page with Detect, Read, Erase, Write, Registers
@@ -613,7 +616,8 @@ ISP-мост SoC по I2C. Так восстанавливают плату с �
   если мост не отвечает, помогает перезапуск питания платы. Чёрная плата CH341A без доработки под
   3,3 В подаёт на SDA и SCL 5 В, а UART SoC на это не рассчитан.
 - I2C — от CH341A или CH347 (CH347T в режиме 1, CH347F), программатор выбирается как обычно:
-  `-P` или сам; у программаторов EZP I2C нет.
+  `-P` или сам; у программаторов EZP I2C нет. Либо шина I2C самого Linux, например Raspberry Pi,
+  с `-P i2c` ([ниже](#через-i2c-raspberry-pi)).
 - `-S` в этом режиме — частота I2C: `20K`, `100K` (по умолчанию), `400K`, `750K`.
 - `-q` выводит адреса I2C, которые отвечают, — для проверки подключения (мост — `0x49`, порт
   отладки SoC — `0x59`, он может молчать до разблокировки): отдельно или перед операцией, например
@@ -631,6 +635,49 @@ microsnander -m sigmastar -w u-boot.bin -v       # рабочий загрузч
 
 Режим медленный: данные идут по I2C, примерно по 20–25 байт за транзакцию. Загрузчик в несколько
 сотен КБ — минуты; вся микросхема на 16 МБ — намного дольше.
+
+### Через I2C Raspberry Pi
+
+`-P i2c` берёт ведущим I2C шину самого Linux (`/dev/i2c-1`, драйвер i2c-dev), без программатора
+на USB; `-P i2c:/dev/i2c-N` — другую шину. Работает только с `-m sigmastar` и `-q`: своего SPI у
+неё нет, поэтому другие операции, `-W` и приложение для Android её не используют.
+
+- Подключение, уровни 3,3 В: TX платы к GPIO2 / SDA1 (вывод 3), RX платы к GPIO3 / SCL1 (вывод 5),
+  GND к GND (вывод 6). На этих двух выводах у Pi уже есть подтяжки 1,8 кОм к 3,3 В. Плата
+  питается сама.
+- Чтобы видеть и лог загрузки, TX платы можно завести ещё и на RX UART Pi, GPIO15 (вывод 10). TX
+  Pi (GPIO14) к RX платы не подключайте: эта линия — SCL.
+- Включите I2C: `sudo raspi-config`, Interface Options, I2C; или в `config.txt`
+  (`/boot/firmware/config.txt`, в старых системах `/boot/config.txt`) `dtparam=i2c_arm=on`, и
+  модуль `i2c-dev` (`sudo modprobe i2c-dev`). Частота задаётся там же, а не через `-S`:
+  `dtparam=i2c_arm_baudrate=100000`, затем перезагрузка. `-S` с `-P i2c` отклоняется.
+- Доступ к `/dev/i2c-1`: запуск от root или от пользователя группы `i2c`
+  (`sudo usermod -aG i2c "$USER"`, затем войти заново).
+- Проверка подключения: `i2cdetect -y 1` (из i2c-tools) или `microsnander -P i2c -q` должны
+  показать `49`.
+- I2C-контроллер Raspberry Pi 1–4 (BCM2835 и более поздние микросхемы с тем же контроллером)
+  неправильно поддерживает растяжение такта (clock stretching). Растягивает ли такт мост
+  SigmaStar, неизвестно; если чтения сбоят или `-r -v` находит, что два чтения различаются,
+  используйте программный I2C на тех же выводах, он тоже даёт `/dev/i2c-N`: в `config.txt`
+  замените `dtparam=i2c_arm=on` на `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=2,i2c_gpio_scl=3` и
+  укажите `-P i2c:/dev/i2c-3`. Или возьмите Raspberry Pi 5, у которого I2C в микросхеме RP1.
+- `-q` опрашивает каждый адрес так же, как CH341A: адрес с битом чтения, без данных. Шина, которая
+  не принимает транзакций без данных (как у Raspberry Pi 5), читает вместо этого один байт, как
+  `i2cdetect -r`.
+
+```sh
+microsnander -P i2c -m sigmastar -i -q              # должен ответить 0x49, затем флешка
+microsnander -P i2c -m sigmastar -r backup.bin      # сначала копия
+microsnander -P i2c -m sigmastar -a 0 -l 0x40000 -e # область загрузчика, затем
+microsnander -P i2c -m sigmastar -w u-boot.bin -v   # рабочий загрузчик
+```
+
+Здесь транзакция несёт до 64 байт, но предел — частота шины: на 100 кГц не больше примерно
+11 КБ в секунду.
+
+flashrom работает с тем же мостом через `/dev/i2c-N` программатором `mstarddc_spi`, но только с SPI
+NOR, без разблокировки порта отладки `0x59`, и в конце сбрасывает SoC, если не указать `noreset=1`.
+Здесь работает и SPI NAND.
 
 ## Поддерживаемые микросхемы
 

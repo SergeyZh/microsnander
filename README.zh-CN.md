@@ -190,14 +190,17 @@ microsnander [options]
                 0xFF; after -r: read again, and save only if both reads are the same
  -c <filename>  compare the chip with the file, nothing written (from -a, as long as
                 the file or -l)
- -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected)
+ -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
+                i2c[:/dev/i2c-N]: the I2C bus of Linux (default /dev/i2c-1, that of a
+                Raspberry Pi), for -m sigmastar and -q only
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
                 this clock): 100K, 50K, 20K, 10K, 5K, 2K, 1K (default: its fixed clock);
-                with -m sigmastar the I2C clock: 20K, 100K (default), 400K, 750K
+                with -m sigmastar the I2C clock: 20K, 100K (default), 400K, 750K;
+                none with -P i2c, its driver sets it
  -m sigmastar   the flash of a SigmaStar board through the ISP of its SoC: the SoC's UART
-                (TX to SDA, RX to SCL, GND) on the I2C of the CH341A or the CH347
+                (TX to SDA, RX to SCL, GND) on the I2C of the CH341A, the CH347 or -P i2c
  -q             list the addresses that answer on the I2C of the programmer (alone, or
                 before the operation: -m sigmastar -i -q)
  -W [addr:]port web mode: a page with Detect, Read, Erase, Write, Registers
@@ -498,6 +501,7 @@ SPI NOR 芯片可以直接在板上读写，无需拆焊：用测试夹（SOIC-8
 - 接线：SoC 的 UART 接编程器的 I2C，TX 接 SDA，RX 接 SCL，并连接 GND。板子自行供电；桥无响应时，
   给板子重新上电通常有效。黑色 CH341A 板未改为 3.3 V 时，SDA 和 SCL 上为 5 V，而 SoC 的 UART 不适用该电压。
 - I2C 主机为 CH341A 或 CH347（CH347T 模式 1、CH347F），照常用 `-P` 选择或自动选择；EZP 编程器没有 I2C。
+  也可以用 `-P i2c` 使用 Linux 自身的 I2C 总线，例如 Raspberry Pi 的（[见下文](#通过-raspberry-pi-的-i2c)）。
 - 此模式下 `-S` 为 I2C 时钟：`20K`、`100K`（默认）、`400K`、`750K`。
 - `-q` 列出有响应的 I2C 地址，用于检查接线（桥为 `0x49`，SoC 调试端口为 `0x59`，解锁前可能没有响应）：可单独使用，也可在操作之前，如 `-m sigmastar -i -q`。此后 CH347F 的引脚仍为 I2C：通过 SPI 操作芯片前请重新插拔。
 - 其余与插座中的芯片相同：`-i`、`-r`、`-w`、`-e`、`-v`、`-a`、`-l`，SPI NOR 和 SPI NAND。Web 模式和
@@ -511,6 +515,43 @@ microsnander -m sigmastar -w u-boot.bin -v       # 写入可用的引导程序
 ```
 
 此模式较慢：数据通过 I2C 传输，每次事务约 20–25 字节。几百 KB 的引导程序需要几分钟；整片 16 MB 芯片要久得多。
+
+### 通过 Raspberry Pi 的 I2C
+
+`-P i2c` 使用 Linux 自身的 I2C 总线（`/dev/i2c-1`，i2c-dev 驱动）作为 I2C 主机，不需要 USB 编程器；
+`-P i2c:/dev/i2c-N` 使用另一条总线。它只能与 `-m sigmastar` 和 `-q` 一起使用：它本身没有 SPI，
+因此其他操作、`-W` 和 Android 应用都不使用它。
+
+- 接线，3.3 V 电平：板子的 TX 接 GPIO2 / SDA1（引脚 3），板子的 RX 接 GPIO3 / SCL1（引脚 5），
+  GND 接 GND（引脚 6）。Pi 在这两个引脚上已有接 3.3 V 的 1.8 kΩ 上拉电阻。板子自行供电。
+- 如需同时查看启动日志，可把板子的 TX 也接到 Pi 的 UART RX，即 GPIO15（引脚 10）。不要把 Pi 的
+  TX（GPIO14）接到板子的 RX：那条线是 SCL。
+- 打开 I2C：`sudo raspi-config`，Interface Options，I2C；或在 `config.txt`
+  （`/boot/firmware/config.txt`，旧系统为 `/boot/config.txt`）中加入 `dtparam=i2c_arm=on`，并加载
+  `i2c-dev` 模块（`sudo modprobe i2c-dev`）。时钟也在那里设置，而不是用 `-S`：
+  `dtparam=i2c_arm_baudrate=100000`，然后重启。`-P i2c` 时 `-S` 会被拒绝。
+- `/dev/i2c-1` 的访问权限：以 root 运行，或以 `i2c` 组的用户运行
+  （`sudo usermod -aG i2c "$USER"`，然后重新登录）。
+- 检查接线：`i2cdetect -y 1`（来自 i2c-tools）或 `microsnander -P i2c -q` 应显示 `49`。
+- Raspberry Pi 1 到 4 的 I2C 控制器（BCM2835 及使用相同控制器的后续芯片）不能正确处理时钟延展
+  （clock stretching）。目前不知道 SigmaStar 桥是否会延展时钟；如果读取失败，或 `-r -v` 发现两次读取
+  不同，请在相同引脚上使用软件 I2C，它同样提供 `/dev/i2c-N`：在 `config.txt` 中把
+  `dtparam=i2c_arm=on` 换成 `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=2,i2c_gpio_scl=3`，并使用
+  `-P i2c:/dev/i2c-3`。或者使用 Raspberry Pi 5，其 I2C 位于 RP1 芯片中。
+- `-q` 以与 CH341A 相同的方式询问每个地址：带读位的地址，无数据。不接受无数据事务的总线
+  （如 Raspberry Pi 5 的）改为读取一个字节，与 `i2cdetect -r` 相同。
+
+```sh
+microsnander -P i2c -m sigmastar -i -q              # 0x49 必须有响应，然后是闪存
+microsnander -P i2c -m sigmastar -r backup.bin      # 先备份
+microsnander -P i2c -m sigmastar -a 0 -l 0x40000 -e # 引导程序区域，然后
+microsnander -P i2c -m sigmastar -w u-boot.bin -v   # 写入可用的引导程序
+```
+
+这里每次事务最多传输 64 字节，但限制在于总线时钟：100 kHz 时每秒不超过约 11 KB。
+
+flashrom 也通过 `/dev/i2c-N` 用其 `mstarddc_spi` 编程器访问同一个桥，但只支持 SPI NOR，不解锁 `0x59`
+调试端口，并且除非指定 `noreset=1`，否则会在结束时复位 SoC。这里也支持 SPI NAND。
 
 ## 支持的芯片
 

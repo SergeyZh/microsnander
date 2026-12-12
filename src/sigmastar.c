@@ -1,8 +1,9 @@
 /*
  * sigmastar.c — the SigmaStar (MStar) ISP: the SPI flash of a board on its
  * SoC, reached through the SoC's ISP bridge over I2C, without desoldering
- * (-m sigmastar). The I2C master is the programmer's (CH341A, CH347): the
- * UART of the SoC goes to it, TX to SDA, RX to SCL, and GND.
+ * (-m sigmastar). The I2C master is the programmer's (CH341A, CH347), or
+ * the I2C bus of Linux (-P i2c, a Raspberry Pi): the UART of the SoC goes to
+ * it, TX to SDA, RX to SCL, and GND.
  *
  * The bridge answers at 0x49: 0x10 and bytes — they go out on the SPI bus;
  * 0x11 — the next I2C reads clock bytes in from it (once per command: a 0x11
@@ -65,7 +66,8 @@ int sigmastar_set_speed(const char *name)
 static int isp_send(unsigned int writecnt, unsigned int readcnt, const unsigned char *writearr, unsigned char *readarr)
 {
 	unsigned char buf[64];
-	unsigned int part = bus->i2c_max - 1;	/* the command byte first */
+	/* the command byte first */
+	unsigned int part = (bus->i2c_max < sizeof(buf) ? bus->i2c_max : sizeof(buf)) - 1;
 
 	if (stuck)				/* not every caller looks at cs(false) */
 		return -1;
@@ -128,10 +130,10 @@ static int debug_port_to_isp(void)
 int i2c_scan(const struct programmer *p)
 {
 	if (!p->i2c_read) {
-		printf("The %s has no I2C: -q works with the CH341A and the CH347.\n", p->name);
+		printf("The %s has no I2C: -q works with the CH341A, the CH347 and -P i2c.\n", p->name);
 		return -1;
 	}
-	if (p->i2c_speed(speed))
+	if (p->i2c_speed && p->i2c_speed(speed))
 		return -1;
 	printf("I2C devices on the %s:\n     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f", p->name);
 	for (int a = 0; a < 0x80; a++) {
@@ -151,12 +153,12 @@ const struct programmer *sigmastar_attach(const struct programmer *p)
 	static const unsigned char start[] = { 'M', 'S', 'T', 'A', 'R' };
 
 	if (!p->i2c_write) {
-		printf("The %s has no I2C: -m sigmastar works with the CH341A and the CH347.\n", p->name);
+		printf("The %s has no I2C: -m sigmastar works with the CH341A, the CH347 and -P i2c.\n", p->name);
 		return NULL;
 	}
 	bus = p;
 	stuck = false;
-	if (p->i2c_speed(speed))
+	if (p->i2c_speed && p->i2c_speed(speed))
 		return NULL;
 	if (!strcmp(p->key, "ch341a"))
 		printf("Warning: the black CH341A board puts 5 V on SDA and SCL unless it is modified for 3.3 V;\n"

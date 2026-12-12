@@ -1,5 +1,6 @@
 # MicroSNANDer: SPI NOR/NAND programmer for CH341A, CH347 and EZP. It talks to
 # the programmers through the Linux usbfs (/dev/bus/usb) itself, no libusb.
+# The SigmaStar ISP also runs on the I2C bus of Linux (/dev/i2c-N, i2c-dev).
 #
 #   make                         native build
 #   make CC=<cross>gcc LDFLAGS=-static
@@ -26,7 +27,7 @@ CFLAGS ?= -Os
 ALL_CFLAGS = $(CFLAGS) -std=gnu99 -Wall -D_FILE_OFFSET_BITS=64 $(USB_CFLAGS)
 LDLIBS = $(LIBUSB_LIBS) -pthread
 
-OBJS = flashcmd_api.o spi_controller.o spi_nand_flash.o spi_nor_flash.o programmer.o ch341a_spi.o ch347_spi.o ezp.o usb.o $(USB_OBJS) voltage.o sigmastar.o selftest.o ops.o web.o timer.o main.o
+OBJS = flashcmd_api.o spi_controller.o spi_nand_flash.o spi_nor_flash.o programmer.o ch341a_spi.o ch347_spi.o ezp.o i2cdev.o usb.o $(USB_OBJS) voltage.o sigmastar.o selftest.o ops.o web.o timer.o main.o
 
 all: microsnander
 

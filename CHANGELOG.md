@@ -4,6 +4,22 @@ The version lives in `_VER` in `src/main.c`. Binaries are published only as the
 [`latest`](https://github.com/OpenIPC/microsnander/releases/latest) release, rebuilt
 from every push to `main`; this file is the change history.
 
+## 1.57.0 — 2026-12-12
+
+- `-P i2c` runs the SigmaStar ISP (`-m sigmastar`) and `-q` on the I2C bus of Linux itself,
+  `/dev/i2c-1` (GPIO2 SDA, GPIO3 SCL of a Raspberry Pi), with no programmer on USB;
+  `-P i2c:/dev/i2c-N` takes another bus, such as the software I2C of `dtoverlay=i2c-gpio`.
+  It goes through the i2c-dev driver, up to 64 bytes a transaction, and is never chosen by
+  `auto`. The README tells the wiring and the setup of a Raspberry Pi.
+- `-q` and the probe of `-m sigmastar` send the address with the read bit and no data, as the
+  CH341A and the CH347 do; on a bus that takes no transaction without data (a Raspberry Pi 5)
+  they read one byte instead, as `i2cdetect -r`.
+- Its clock is set by its driver (`dtparam=i2c_arm_baudrate=` in `config.txt`): `-S` with
+  `-P i2c` is refused, and says where to set it.
+- `-P i2c` has no SPI: without `-m sigmastar` (other than `-q` alone), and with `-W`, it is
+  refused before the bus is opened. A chip search through a programmer without SPI stops with a
+  message instead of calling a send that is not there.
+
 ## 1.56.0 — 2026-12-09
 
 - The output says what was found, one line each: `Programmer:`, `Chip:` (name, SPI NOR or
