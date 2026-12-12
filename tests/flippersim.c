@@ -6,9 +6,15 @@
    0x59 that answers no read until it is unlocked; nothing else answers.
    With it src/programmer.c (-P flipper, never auto), src/sigmastar.c (the
    attach, -q and the hint over it) and src/flashcmd_api.c (no chip search
-   through it without the ISP). */
+   through it without the ISP).
+   Then the same app behind a serial port of the system (-P flipper:<port>, and
+   the port that macOS has for it): a pty, with the app in a child process. */
+#define _GNU_SOURCE		/* posix_openpt and the like */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include "../src/flipper.c"
 #include "../src/usb.c"
 #include "../src/sigmastar.c"
@@ -50,6 +56,8 @@ static int bridge(int rd, unsigned char *b, unsigned int n)
 			b[i] = clocked < 3 ? (unsigned char[]){ 0xef, 0x40, 0x18 }[clocked] : 0;
 		else if (nspi == 4 && spi[0] == 0x03)
 			b[i] = pattern(((spi[1] << 16) | (spi[2] << 8) | spi[3]) + clocked);
+		else if (nspi > 1 && spi[0] == 0x5a)	/* not of a chip: the bytes after it come back */
+			b[i] = spi[1 + clocked % (nspi - 1)];
 		else
 			b[i] = 0xff;
 	return 0;
@@ -294,12 +302,200 @@ int ms_voltage_warning(const char *p, const char *c, char *b, size_t n) { (void)
 
 static int port_back(void) { return !opened && acm_comm && acm_data && !claimed[0] && !claimed[1] && !dtr; }
 
+/* ---- the Flipper as a serial port of the system: a pty, the app behind it ---- */
+static int ptm = -1, pts_keep = -1;	/* the app's end; the port held open, so that it stays between the runs */
+static char pts[128];
+static pid_t app_pid;
+
+/* the child: what the host sends goes to the app a request at a time, however
+   it comes, and the answers go back; the CLI answers anything with its prompt */
+static void serve(void)
+{
+	unsigned char rx[1024];
+	unsigned int nrx = 0;
+
+	close(pts_keep);
+	for (;;) {
+		ssize_t n = read(ptm, rx + nrx, sizeof(rx) - nrx);
+
+		if (n <= 0)
+			_exit(0);
+		nrx += n;
+		if (mode == CLI)
+			cli_text("\r\n>: ");
+		for (unsigned int f; mode == APP && nrx >= 2 && nrx >= (f = 2u + rx[1]); nrx -= f) {
+			app(rx, f);
+			memmove(rx, rx + f, nrx - f);
+		}
+		if (mode != APP)
+			nrx = 0;
+		for (unsigned int off = 0; off < nin; off += n)
+			if ((n = write(ptm, inq + off, nin - off)) <= 0)
+				_exit(1);
+		nin = 0;
+	}
+}
+
+/* a new port, as a terminal leaves one (line editing, CR to NL, signal bytes),
+   only without the echo: that would hand the host's bytes back to the child */
+static int serial_start(void)
+{
+	struct termios t;
+
+	if ((ptm = posix_openpt(O_RDWR | O_NOCTTY)) < 0 || grantpt(ptm) || unlockpt(ptm))
+		return -1;
+	snprintf(pts, sizeof(pts), "%s", ptsname(ptm));
+	if ((pts_keep = open(pts, O_RDWR | O_NOCTTY)) < 0 || tcgetattr(pts_keep, &t))
+		return -1;
+	t.c_iflag |= ICRNL | IXON;
+	t.c_oflag |= OPOST | ONLCR;
+	t.c_lflag |= ICANON | ISIG;
+	t.c_lflag &= ~(ECHO | ECHOE | ECHOK | ECHONL);
+	if (tcsetattr(pts_keep, TCSANOW, &t))
+		return -1;
+	fflush(stdout);
+	if ((app_pid = fork()) < 0)
+		return -1;
+	if (!app_pid)
+		serve();
+	return 0;
+}
+
+static void serial_stop(void)
+{
+	kill(app_pid, SIGKILL);
+	waitpid(app_pid, NULL, 0);
+	close(ptm);
+	close(pts_keep);
+	ptm = pts_keep = -1;
+}
+
+static int port_raw(void)
+{
+	struct termios t;
+
+	return !tcgetattr(pts_keep, &t) && !(t.c_lflag & (ICANON | ISIG | ECHO)) && !(t.c_iflag & (ICRNL | IXON)) && !(t.c_oflag & OPOST);
+}
+
+/* whether another program can open the port now; root may always */
+static int port_free(void)
+{
+	int fd = open(pts, O_RDWR | O_NOCTTY | O_NONBLOCK);
+
+	if (fd >= 0)
+		close(fd);
+	return fd >= 0;
+}
+
+static void serial_checks(void)
+{
+	static char name[300], dir[160], prefix[200], link1[220], link2[220];
+	const struct programmer *isp;
+	unsigned char id[3], out[257], in[512];
+	int before = opens, same = 1;
+
+	alarm(60);			/* a port that hangs fails the test, it does not hold it */
+	nusbdevs = 0;			/* no Flipper on USB: the port is all there is */
+
+	/* -P flipper:<port> */
+	check(programmer_select("flipper:") < 0, "-P flipper: with no port: not a name");
+	check(!programmer_select("flipper") && !flipper_serial(), "-P flipper: the USB device, no serial port");
+	mode = APP;
+	if (serial_start()) { check(0, "a pty for the serial port"); return; }
+	snprintf(name, sizeof(name), "flipper:%s", pts);
+	check(!programmer_select(name) && flipper_serial() && programmer_chosen() && !strcmp(programmer_chosen()->key, "flipper"),
+	      "-P flipper:<port>: the Flipper Zero, by its serial port");
+	if (write(ptm, (const unsigned char[]){ 0x84, 0x00, 0x01, 0x00 }, 4) != 4) fail = 1;	/* an answer to a run that was stopped */
+	check(!programmer_init(NULL) && programmer && !strcmp(programmer->key, "flipper") && opens == before,
+	      "programmer_init: opened with no Flipper on USB, libusb not asked");
+	check(port_raw(), "  the port takes bytes as they are: no line editing, no CR to NL, no signal bytes");
+#ifdef __linux__			/* a pty of macOS lets everyone in all the same; its serial ports do not */
+	check(geteuid() == 0 || !port_free(), "  no other program opens it meanwhile");
+#endif
+	check(!flipper_i2c_speed(2) && flipper_i2c_speed(3) < 0, "SPEED over it: 400K taken, 750K refused");
+	check(!flipper_i2c_read(0x49, NULL, 0) && flipper_i2c_read(0x22, NULL, 0) < 0, "the probe: 0x49 answers, 0x22 does not");
+	isp = sigmastar_attach(programmer);
+	check(isp && !isp->cs(true) && !isp->send(1, 3, (const unsigned char[]){ 0x9f }, id) && !isp->cs(false) &&
+	      id[0] == 0xef && id[1] == 0x40 && id[2] == 0x18, "the SigmaStar ISP over it: READ ID ef 40 18");
+	if (isp) {
+		isp->cs(true);
+		check(!isp->send(4, sizeof(in), (const unsigned char[]){ 0x03, 0x00, 0x12, 0x34 }, in) && !isp->cs(false), "READ of 512 bytes");
+		for (unsigned int i = 0; i < sizeof(in); i++) same &= in[i] == pattern(0x1234 + i);
+		check(same, "  the data comes back in order");
+		out[0] = 0x5a;
+		for (unsigned int i = 0; i < 256; i++) out[1 + i] = (unsigned char)(255 - i);
+		memset(in, 0, sizeof(in));
+		isp->cs(true);
+		check(!isp->send(sizeof(out), 256, out, in) && !isp->cs(false) && !memcmp(in, out + 1, 256),
+		      "every byte value goes out and comes back as it is (0x03, 0x0a, 0x0d, 0x11, 0x13...)");
+	}
+	check(!programmer_shutdown() && !port_raw() && port_free(), "programmer_shutdown: the port as it was, free again");
+
+	/* the app goes (the Flipper unplugged): an error at once, no wait */
+	check(!programmer_init(NULL), "opened again");
+	kill(app_pid, SIGKILL);
+	waitpid(app_pid, NULL, 0);
+	close(ptm);
+	check(flipper_i2c_read(0x49, NULL, 0) < 0 && flipper_i2c_write(0x49, out, 1) < 0, "the port is gone: the requests fail");
+	programmer_shutdown();
+	close(pts_keep);
+
+	/* the CLI on the port, or nothing that answers */
+	mode = CLI;
+	if (serial_start()) { check(0, "a pty for the CLI"); return; }
+	snprintf(name, sizeof(name), "flipper:%s", pts);
+	programmer_select(name);
+	check(programmer_init(NULL) == -3 && !programmer && port_free() && !port_raw(), "the CLI answers, not the app: refused, the port as it was");
+	serial_stop();
+	mode = SILENT;
+	if (serial_start()) { check(0, "a pty that says nothing"); return; }
+	snprintf(name, sizeof(name), "flipper:%s", pts);
+	programmer_select(name);
+	check(programmer_init(NULL) == -3 && port_free(), "no answer at all: refused");
+	serial_stop();
+	mode = APP;
+
+	/* not a serial port, or no such file */
+	programmer_select("flipper:/dev/null");
+	check(programmer_init(NULL) == -3 && tty < 0, "-P flipper:/dev/null: not a serial port");
+	programmer_select("flipper:/nonexistent/port");
+	check(programmer_init(NULL) == -3 && tty < 0, "a port that is not there: refused");
+
+	/* no port named where the system's driver keeps the port (macOS): the one port of a Flipper */
+	snprintf(dir, sizeof(dir), "%s/flippersim.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
+	if (!mkdtemp(dir) || serial_start()) { check(0, "a directory and a pty for the ports"); return; }
+	snprintf(prefix, sizeof(prefix), "%s/cu.usbmodemflip_", dir);
+	snprintf(link1, sizeof(link1), "%sTest1", prefix);
+	snprintf(link2, sizeof(link2), "%sTest3", prefix);
+	ports = prefix;
+	check(!programmer_select("flipper") && flipper_serial(), "no port named, macOS: the serial port all the same");
+	check(programmer_init(NULL) == -3 && tty < 0, "  no port of a Flipper: refused");
+	if (symlink(pts, link1)) fail = 1;
+	check(!programmer_init(NULL) && !flipper_i2c_read(0x49, NULL, 0) && opens == before, "  one port: that one");
+	programmer_shutdown();
+	if (symlink(pts, link2)) fail = 1;
+	check(programmer_init(NULL) == -3 && tty < 0, "  two ports: refused, one is to be named");
+	snprintf(name, sizeof(name), "flipper:%s", link2);
+	check(!programmer_select(name) && !programmer_init(NULL) && !flipper_i2c_read(0x49, NULL, 0), "  the one named, of two");
+	programmer_shutdown();
+	unlink(link1);
+	unlink(link2);
+	rmdir(dir);
+	serial_stop();
+	ports = NULL;
+	programmer_select("flipper");
+	nusbdevs = 1;
+	alarm(0);
+}
+
 int main(void)
 {
 	const struct programmer *isp;
 	struct flash_cmd fc;
 	unsigned char id[3], buf[200], wr[300];
 	int before, same = 1;
+
+	ports = NULL;			/* as on Linux: the USB device unless a port is named */
 
 	/* -P flipper: an I2C master only */
 	check(!programmer_select("flipper") && programmer_chosen() && !strcmp(programmer_chosen()->name, "Flipper Zero") &&
@@ -431,6 +627,8 @@ int main(void)
 	check(!programmer_init(NULL) && wrapped_fd == 42 && no_discovery, "Android: from its file descriptor");
 	programmer_shutdown();
 	ms_usb_fd = -1;
+
+	serial_checks();
 
 	if (!fail) printf("all flippersim checks passed\n");
 	return fail;

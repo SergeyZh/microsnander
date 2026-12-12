@@ -17,14 +17,27 @@
  * other devices have it too: auto never takes it, only -P flipper does. The
  * kernel's cdc_acm lets the port go while this runs and gets it back after.
  *
+ * -P flipper:<port> goes through the serial port that the system made of the
+ * Flipper instead (/dev/ttyACM0), with no USB of ours: the same bytes, and
+ * the kernel driver keeps the port. On macOS that is the only way, also
+ * without a port named: the system's driver holds the port there and libusb
+ * gets it only as root. The port is then the one /dev/cu.usbmodemflip_*.
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
  */
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <termios.h>
+#include <unistd.h>
+#include <sys/ioctl.h>
 #include "usb.h"
 #include "flipper.h"
 #include "timer.h"
@@ -58,6 +71,84 @@ static unsigned char ep_in, ep_out;
 static int in_size = 64;		/* the packet size of ep_in */
 static bool comm_detached, data_detached, comm_claimed, data_claimed;
 static bool greeting;			/* HELLO: a wrong answer gets its own message */
+
+/* the serial port of the system in place of the USB device */
+static char port[256];			/* -P flipper:<port>; "": none named */
+#ifdef __APPLE__
+static const char *ports = "/dev/cu.usbmodemflip_";	/* none named: the one port that starts so */
+#else
+static const char *ports;		/* none named: the USB device */
+#endif
+static int tty = -1;			/* the port, open */
+static struct termios tty_was;		/* its settings, put back at the end */
+static int tty_errno;			/* of a LIBUSB_ERROR_IO of the port */
+
+int flipper_select(const char *name)
+{
+	if (name && (!*name || strlen(name) >= sizeof(port)))
+		return -1;
+	strcpy(port, name ? name : "");
+	return 0;
+}
+
+bool flipper_serial(void) { return *port || ports; }
+
+/* Bytes to the app and from it, through the USB device or the serial port:
+   0, or an error of libusb (the port: LIBUSB_ERROR_TIMEOUT, or LIBUSB_ERROR_IO
+   with tty_errno). A read takes at most in_size bytes. */
+static int port_out(unsigned char *buf, int len, int *done)
+{
+	if (tty < 0)
+		return libusb_bulk_transfer(dev, ep_out, buf, len, done, FLIPPER_TIMEOUT);
+	for (*done = 0; *done < len; ) {
+		struct pollfd p = { tty, POLLOUT, 0 };
+		ssize_t n = write(tty, buf + *done, len - *done);
+
+		if (n > 0)
+			*done += n;
+		else if (n < 0 && errno == EAGAIN) {
+			if (poll(&p, 1, FLIPPER_TIMEOUT) == 0)
+				return LIBUSB_ERROR_TIMEOUT;
+		} else if (!n || errno != EINTR) {
+			tty_errno = n ? errno : EIO;
+			return LIBUSB_ERROR_IO;
+		}
+	}
+	return 0;
+}
+
+static int port_in(unsigned char *buf, int *got, unsigned int timeout)
+{
+	*got = 0;
+	if (tty < 0)
+		return libusb_bulk_transfer(dev, ep_in, buf, in_size, got, timeout);
+	for (;;) {
+		struct pollfd p = { tty, POLLIN, 0 };
+		int r = poll(&p, 1, timeout);
+		ssize_t n;
+
+		if (r == 0)
+			return LIBUSB_ERROR_TIMEOUT;
+		if (r < 0 && errno == EINTR)
+			continue;
+		n = r < 0 ? -1 : read(tty, buf, in_size);
+		if (n > 0) {
+			*got = n;
+			return 0;
+		}
+		if (n < 0 && (errno == EAGAIN || errno == EINTR))
+			continue;
+		tty_errno = n ? errno : ENODEV;		/* no bytes after poll: the port is gone */
+		return LIBUSB_ERROR_IO;
+	}
+}
+
+static const char *port_error(int ret)
+{
+	if (tty < 0)
+		return libusb_error_name(ret);
+	return ret == LIBUSB_ERROR_TIMEOUT ? "no answer in time" : strerror(tty_errno);
+}
 
 /* the interfaces and the bulk endpoints of the first serial port, from the
    configuration descriptor */
@@ -105,7 +196,7 @@ static void drain(void)
 	int n;
 
 	for (int i = 0; i < 64; i++)
-		if (libusb_bulk_transfer(dev, ep_in, buf, in_size, &n, FLIPPER_DRAIN) < 0 || !n)
+		if (port_in(buf, &n, FLIPPER_DRAIN) < 0 || !n)
 			return;
 }
 
@@ -118,28 +209,29 @@ static int request(unsigned char cmd, const unsigned char *payload, unsigned int
 	unsigned char out[2 + 255], in[3 + 255 + 512];
 	int got = 0, n, ret;
 
-	if (!dev || len > 255)
+	if ((!dev && tty < 0) || len > 255)
 		return -1;
 	out[0] = cmd;
 	out[1] = len;
 	if (len)
 		memcpy(out + 2, payload, len);
-	ret = libusb_bulk_transfer(dev, ep_out, out, len + 2, &n, FLIPPER_TIMEOUT);
+	ret = port_out(out, len + 2, &n);
 	if (ret < 0 || n != (int)len + 2) {
-		printf("Flipper: the USB write failed: %s.\n", ret < 0 ? libusb_error_name(ret) : "cut short");
+		printf("Flipper: the %s write failed: %s.\n", tty < 0 ? "USB" : "serial port",
+		       ret < 0 ? port_error(ret) : "cut short");
 		return -1;
 	}
 	/* an answer may come in several packets: read whole packets until it is all there */
 	while (got < 3 || got < 3 + in[2]) {
-		ret = libusb_bulk_transfer(dev, ep_in, in + got, in_size, &n, FLIPPER_TIMEOUT);
+		ret = port_in(in + got, &n, FLIPPER_TIMEOUT);
 		if (ret < 0) {
 			if (greeting)
-				verbose("Flipper: %d bytes of an answer to HELLO: %s\n", got, libusb_error_name(ret));
+				verbose("Flipper: %d bytes of an answer to HELLO: %s\n", got, port_error(ret));
 			else if (ret == LIBUSB_ERROR_TIMEOUT)
 				printf("Flipper: %s in %d ms (is the I2C Bridge app still running?).\n",
 				       got ? "the answer was cut short" : "no answer", FLIPPER_TIMEOUT);
 			else
-				printf("Flipper: the USB read failed: %s.\n", libusb_error_name(ret));
+				printf("Flipper: the %s read failed: %s.\n", tty < 0 ? "USB" : "serial port", port_error(ret));
 			drain();		/* the rest of it, should it come late */
 			return -1;
 		}
@@ -181,6 +273,13 @@ static int status(int st)
 /* the port back to the kernel: DTR off, as when a terminal closes it */
 static void let_go(void)
 {
+	if (tty >= 0) {			/* the serial port: as it was; DTR goes off as it closes */
+		ioctl(tty, TIOCNXCL);
+		tcsetattr(tty, TCSANOW, &tty_was);
+		close(tty);
+		tty = -1;
+		return;
+	}
 	if (comm_claimed)
 		libusb_control_transfer(dev, CDC_REQUEST, CDC_SET_CONTROL_LINE_STATE, 0, comm, NULL, 0, FLIPPER_TIMEOUT);
 	if (data_claimed)
@@ -197,14 +296,90 @@ static void let_go(void)
 	libusb_exit(NULL);
 }
 
-int flipper_init(void)
+/* the serial port to open: the one named, or the only one of a Flipper Zero
+   that the system has; NULL (the message printed): none, or several */
+static const char *port_name(void)
 {
-	unsigned char hello[6];
+	static char one[sizeof(port)];
+	char dir[sizeof(port)];
+	const char *prefix;
+	struct dirent *e;
 	unsigned int n = 0;
+	size_t dl;
+	DIR *d;
+
+	if (*port)
+		return port;
+	if (!ports)
+		return NULL;
+	prefix = strrchr(ports, '/') + 1;
+	dl = prefix - ports;
+	if (dl >= sizeof(dir))
+		return NULL;
+	memcpy(dir, ports, dl);
+	dir[dl] = 0;
+	if ((d = opendir(dir))) {
+		while ((e = readdir(d)))
+			if (!strncmp(e->d_name, prefix, strlen(prefix)) && dl + strlen(e->d_name) < sizeof(one) && ++n == 1) {
+				memcpy(one, dir, dl);
+				strcpy(one + dl, e->d_name);
+			}
+		closedir(d);
+	}
+	if (n == 1)
+		return one;
+	if (!n)
+		printf("Programmer: no serial port of a Flipper Zero (%s*) found: connect it and start the I2C Bridge app.\n", ports);
+	else
+		printf("Programmer: %u serial ports of a Flipper Zero (%s*) found; name one: -P flipper:<port>.\n", n, ports);
+	return NULL;
+}
+
+/* the serial port, open for bytes as they are */
+static int tty_open(void)
+{
+	const char *name = port_name();
+	struct termios t;
+
+	if (!name)
+		return -1;
+	/* O_NONBLOCK: the open of a serial port may wait for a carrier */
+	if ((tty = open(name, O_RDWR | O_NOCTTY | O_NONBLOCK)) < 0) {
+		if (errno == EBUSY)
+			printf("Programmer: the serial port %s is in use by another program (a terminal, qFlipper): close it there.\n", name);
+		else
+			printf("Programmer: the serial port %s cannot be opened: %s.\n", name, strerror(errno));
+		return -1;
+	}
+	if (tcgetattr(tty, &tty_was)) {
+		printf("Programmer: %s is not a serial port.\n", name);
+		close(tty);
+		tty = -1;
+		return -1;
+	}
+	ioctl(tty, TIOCEXCL);		/* no other program opens it while this runs */
+	t = tty_was;
+	cfmakeraw(&t);			/* no echo, no line editing, no CR, NL or signal bytes */
+	t.c_iflag &= ~(IXOFF | IXANY);
+	t.c_cflag &= ~CRTSCTS;
+	t.c_cflag |= CLOCAL | CREAD;
+	t.c_cc[VMIN] = 0;
+	t.c_cc[VTIME] = 0;
+	if (tcsetattr(tty, TCSANOW, &t)) {
+		printf("Programmer: the serial port %s cannot be set up: %s.\n", name, strerror(errno));
+		let_go();
+		return -1;
+	}
+	tcflush(tty, TCIOFLUSH);
+	verbose("Flipper: the serial port %s\n", name);
+	return 0;
+}
+
+/* the USB device: cdc_acm lets its serial port go, the interfaces claimed */
+static int usb_open(void)
+{
 	int ret;
 
-	if (dev)
-		return -1;
 	if (ms_usb_init() < 0) {
 		printf("Could not initialize libusb!\n");
 		return -1;
@@ -234,6 +409,23 @@ int flipper_init(void)
 	if (comm_claimed)
 		libusb_control_transfer(dev, CDC_REQUEST, CDC_SET_CONTROL_LINE_STATE, CDC_DTR, comm, NULL, 0, FLIPPER_TIMEOUT);
 	verbose("Flipper: USB interfaces %d and %d, endpoints %02x and %02x\n", comm, data, ep_out, ep_in);
+	return 0;
+
+fail:
+	let_go();
+	return -1;
+}
+
+int flipper_init(void)
+{
+	unsigned char hello[6];
+	unsigned int n = 0;
+	int ret;
+
+	if (dev || tty >= 0)
+		return -1;
+	if (flipper_serial() ? tty_open() : usb_open())
+		return -1;
 
 	drain();
 	greeting = true;
@@ -263,7 +455,7 @@ fail:
 
 int flipper_shutdown(void)
 {
-	if (!dev)
+	if (!dev && tty < 0)
 		return -1;
 	let_go();
 	return 0;

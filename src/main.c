@@ -42,7 +42,7 @@
 struct flash_cmd prog;
 extern unsigned int bsize;
 
-#define _VER	"1.57.0"
+#define _VER	"1.58.0"
 
 const char *ms_version = _VER;
 
@@ -101,7 +101,8 @@ void usage(int code)
 		"                the file or -l)\n"\
 		" -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);\n"\
 		"                flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and\n"\
-		"                -q only (never chosen by auto)\n"\
+		"                -q only (never chosen by auto); flipper:<port>: through its serial\n"\
+		"                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)\n"\
 		" -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,\n"\
 		"                937.5K, 468.75K;\n"\
 		"                of the CH341A, slow, for a chip on its board (SPI by the pins, at most\n"\

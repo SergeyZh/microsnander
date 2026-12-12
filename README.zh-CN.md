@@ -81,6 +81,7 @@ MicroSNANDer 面向的是它们覆盖不到的场合：
 Windows 和 macOS 不受支持，今后也不会支持，但仍可以从这些系统进行操作：把编程器连接到另一台运行
 microsnander 的设备（路由器、电脑、摄像机、Linux 电视盒子），然后打开它的[网页](#web-模式)或通过 SSH
 登录。如果这不适合您，或者需要处理 MicroSNANDer 不支持的 EEPROM 芯片，请使用原生程序。
+有一项可以在 macOS 上运行（从源码构建）：[通过 Flipper Zero](#通过-flipper-zero) 的 SigmaStar ISP。
 
 ## 系统要求
 
@@ -192,7 +193,8 @@ microsnander [options]
                 the file or -l)
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
                 flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and
-                -q only (never chosen by auto)
+                -q only (never chosen by auto); flipper:<port>: through its serial
+                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
@@ -528,16 +530,27 @@ Flipper Zero 是 USB 上的 I2C 主机：`-P flipper`。它只能与 `-m sigmast
   GND 接 GND（引脚 8、11 或 18）。应用会打开 Flipper 自身的上拉电阻；不要另加强上拉：Aqara G3 的
   SoC 的 TX 无法把 1.8 kΩ 上拉拉低。板子自行供电。
 - 在运行 microsnander 之前在 Flipper 上启动 I2C Bridge 应用，并保持打开。应用运行期间 Flipper 的
-  USB 串口归它使用（CLI 和 qFlipper 无法使用）。microsnander 在运行期间让 `cdc_acm` 驱动释放该端口
-  （`/dev/ttyACM*` 会消失），结束后再交还。如果应答的是 Flipper 的 CLI 而不是应用，microsnander
-  会提示启动应用。
+  USB 串口归它使用（CLI 和 qFlipper 无法使用）。在 Linux 上，microsnander 在运行期间让 `cdc_acm`
+  驱动释放该端口（`/dev/ttyACM*` 会消失），结束后再交还。如果应答的是 Flipper 的 CLI 而不是应用，
+  microsnander 会提示启动应用。
+- 通过串口：`-P flipper:<端口>` 通过系统为 Flipper 创建的串口与应用通信，在 Linux 上为
+  `-P flipper:/dev/ttyACM0`。不占用任何 USB 接口，端口仍归 `cdc_acm`。被其他程序（终端、qFlipper）
+  打开的端口会被拒绝，microsnander 会给出提示。请在应用打开之后再运行：应用启动和退出时 Flipper
+  会从 USB 上断开再重新出现，端口也随之消失再出现。
+- macOS：单独的 `-P flipper` 同样走串口，即唯一匹配 `/dev/cu.usbmodemflip_*` 的那个端口。没有或
+  有多个时会给出提示；有多个时请指定其中一个：`-P flipper:/dev/cu.usbmodemflip_<名称>1`。在那里该
+  端口由系统自带的驱动占用，libusb 只有以 root 身份才能拿到；走串口则不需要 `sudo`，也不需要驱动。
+  没有 macOS 的二进制文件：先 `brew install libusb pkg-config`，再 `make -C src`（在 macOS 上
+  Makefile 会自行使用 libusb 构建，那里没有 usbfs）。目前在 macOS 上只验证过 Flipper Zero；CH341A、
+  CH347 和 EZP 尚未验证。
 - 对于自行启动的板子（Aqara G3，SSC336Q），引导程序运行后桥不再接受命令：请在上电时由 Flipper
   启动它。在应用中选择 "SigmaStar: start at power-on"，然后给板子上电（或断电再上电）：应用会在
   几毫秒内启动桥并显示闪存 ID。然后运行 microsnander。它会提示桥拒绝了启动并继续：桥已经开启。
   桥无响应时，microsnander 会提示如何启动它。
 - `-S` 为 I2C 时钟，与其他编程器相同：`20K`、`100K`（默认）、`400K`。应用不支持 `750K`。
 - USB 设备的访问权限：与编程器相同，使用 root 或 udev 规则（见[系统要求](#系统要求)），这里为
-  `ATTR{idVendor}=="0483", ATTR{idProduct}=="5740"`。
+  `ATTR{idVendor}=="0483", ATTR{idProduct}=="5740"`。使用 `-P flipper:<端口>` 时需要的是对该端口
+  本身的访问权限（在 Linux 上是 `/dev/ttyACM*` 所属的组，通常为 `dialout`）。
 
 ```sh
 microsnander -P flipper -q                               # 0x49 必须有响应

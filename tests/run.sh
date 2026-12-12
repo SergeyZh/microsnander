@@ -14,7 +14,8 @@
 # flash (tests/websim.c): the requests, the operations, the dump names;
 # flipper.c (-P flipper) against a fake libusb with the I2C Bridge app of the
 # Flipper Zero behind it (tests/flippersim.c): the requests, the probe, the
-# SigmaStar ISP over it, never chosen by auto, no chip search without it.
+# SigmaStar ISP over it, never chosen by auto, no chip search without it; and
+# the same app behind a pty for -P flipper:<port>, the serial port of the system.
 # The brass fonts of the web page and the Android app match brand's
 # (tests/fonts.sha256).
 #
@@ -118,6 +119,10 @@ MS_I2C=none $B -P flipper -m sigmastar -i | grep -q 'start at power-on' && echo 
 MS_I2C=none $B -m sigmastar -i | grep -q 'start at power-on' && { echo "FAIL the Flipper hint with the CH341A"; fail=1; } || echo "ok   no Flipper hint with the CH341A"
 $B -P flipper -m sigmastar -i | grep -q '5 V on SDA' && { echo "FAIL -P flipper: the CH341A 5 V warning"; fail=1; } || echo "ok   -P flipper: no CH341A 5 V warning"
 $B -h | grep -q 'flipper: a Flipper Zero' && echo "ok   -h lists -P flipper" || { echo "FAIL -h without -P flipper"; fail=1; }
+t 0 "-P flipper:<port> -m sigmastar -i" $B -P flipper:/dev/ttyACM0 -m sigmastar -i
+t 1 "-P flipper: with no port"        $B -P flipper: -q
+t 1 "-P flipper:<port> without -m sigmastar" $B -P flipper:/dev/ttyACM0 -i
+$B -h | grep -q 'flipper:<port>: through its serial' && echo "ok   -h lists -P flipper:<port>" || { echo "FAIL -h without -P flipper:<port>"; fail=1; }
 MS_PROGRAMMER=1 $B -P ch347 -i | grep -q '^programmer: ch347' && MS_PROGRAMMER=1 $B -i | grep -q '^programmer: ch341a' && echo "ok   -P chooses the programmer, auto by default" || { echo "FAIL programmer choice"; fail=1; }
 $B -h | grep -q '^ -P ' && $B -h | grep -q '^ -S ' && echo "ok   -h lists -P and -S" || { echo "FAIL -h without -P/-S"; fail=1; }
 v=$($B --version) && [ "$v" = "MicroSNANDer $(sed -n 's/^#define _VER\t"\(.*\)"/\1/p' "$T/../src/main.c")" ] && echo "ok   --version prints the version, exit 0" || { echo "FAIL --version"; fail=1; }

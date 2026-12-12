@@ -1,7 +1,7 @@
 /*
  * programmer.c — the USB programmers microsnander drives and the choice of one
- * (-P ch341a|ch347|ezp|auto), or a Flipper Zero as an I2C master (-P flipper),
- * which is never chosen by auto. spi_controller.c talks to the chosen one.
+ * (-P ch341a|ch347|ezp|auto), or a Flipper Zero as an I2C master (-P flipper,
+ * -P flipper:<port> by its serial port), which is never chosen by auto. spi_controller.c talks to the chosen one.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -40,6 +40,12 @@ int programmer_select(const char *name)
 		chosen = NULL;
 		return 0;
 	}
+	if (!strncasecmp(name, "flipper:", 8)) {	/* flipper:<port>: its serial port */
+		if (flipper_select(name + 8))
+			return -1;
+		name = "flipper";
+	} else
+		flipper_select(NULL);
 	for (unsigned i = 0; i < NPROG; i++)
 		if (!strcasecmp(name, programmers[i].key)) {
 			chosen = &programmers[i];
@@ -50,7 +56,7 @@ int programmer_select(const char *name)
 
 const struct programmer *programmer_chosen(void) { return chosen; }
 
-const char *programmer_names(void) { return "ch341a, ch347, ezp, flipper, auto"; }
+const char *programmer_names(void) { return "ch341a, ch347, ezp, flipper[:<port>], auto"; }
 
 /* How many of each supported programmer are plugged in (count[i] for programmers[i]);
    -1 if the USB devices could not be listed */
@@ -92,6 +98,11 @@ int programmer_init(const char *speed)
 {
 	unsigned int count[NPROG], kinds = 0;
 
+	/* the Flipper Zero by its serial port: opened as it is, not looked for on USB */
+	if (chosen && chosen->init == flipper_init && flipper_serial()) {
+		programmer = chosen;
+		goto found;
+	}
 	if (programmers_present(count) < 0) {
 		printf("Programmer: the USB devices cannot be listed (no access to /dev/bus/usb?).\n");
 		programmer = NULL;
@@ -134,6 +145,7 @@ int programmer_init(const char *speed)
 		programmer = NULL;
 		return -2;
 	}
+found:
 	/* before the device is opened: it may be in use by another run */
 	if (speed && (!programmer->clock || !programmer->set_speed)) {
 		printf("-S sets the SPI clock of the CH341A and the CH347; the %s has a fixed one.\n\n", programmer->name);

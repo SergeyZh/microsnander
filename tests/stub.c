@@ -46,10 +46,11 @@ static const struct programmer *given;			/* -P; NULL: auto */
 const struct programmer *programmer;
 int programmer_select(const char *n) {
 	if (!strcasecmp(n, "auto")) { chosen = &stubprogs[0]; given = NULL; return 0; }
+	if (!strncasecmp(n, "flipper:", 8)) { if (!n[8]) return -1; n = "flipper"; }	/* flipper:<port> */
 	for (unsigned i = 0; i < sizeof(stubprogs) / sizeof(stubprogs[0]); i++) if (!strcasecmp(n, stubprogs[i].key)) { given = chosen = &stubprogs[i]; return 0; }
 	return -1; }
 const struct programmer *programmer_chosen(void) { return given; }
-const char *programmer_names(void) { return "ch341a, ch347, ezp, flipper, auto"; }
+const char *programmer_names(void) { return "ch341a, ch347, ezp, flipper[:<port>], auto"; }
 int ch347_set_speed(const char *s) { return strcasecmp(s, "60M") && strcasecmp(s, "30M") && strcasecmp(s, "15M") && strcasecmp(s, "7.5M") && strcasecmp(s, "3.75M") && strcasecmp(s, "1.875M") && strcasecmp(s, "937.5K") && strcasecmp(s, "468.75K") ? -1 : 0; }
 const char *ch347_speed_list(void) { return "60M, 30M, 15M, 7.5M, 3.75M, 1.875M, 937.5K, 468.75K"; }
 int programmer_init(const char *speed) { if (speed && !chosen->set_speed) { printf("-S: fixed clock\n"); return -2; } if (speed && chosen->set_speed(speed) < 0) { printf("Unknown SPI speed %s for the %s; use one of: %s.\n", speed, chosen->name, chosen->speed_list()); return -2; } if (speed) printf("speed: %s %s\n", chosen->key, speed); programmer = chosen; if (*env("MS_PROGRAMMER")) printf("programmer: %s\n", programmer->key); size_t n = *env("MS_BIG") ? sizeof(chip) : 65536; FILE *f = fopen("chip.img", "rb"); if (f) { if (fread(chip, 1, n, f) != n) memset(chip, 0, sizeof(chip)); fclose(f); } return 0; }

@@ -1,7 +1,7 @@
 /*
  * flipper.h — a Flipper Zero with the I2C Bridge app as a programmer:
- * -P flipper. An I2C master only, no SPI: it is for the SigmaStar ISP
- * (-m sigmastar) and -q.
+ * -P flipper, or -P flipper:<port> through its serial port. An I2C master
+ * only, no SPI: it is for the SigmaStar ISP (-m sigmastar) and -q.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -11,12 +11,18 @@
 #ifndef __MS_FLIPPER_H__
 #define __MS_FLIPPER_H__
 
+#include <stdbool.h>
+
 #define FLIPPER_VID	0x0483		/* the serial port of the STM32 examples: never chosen by auto */
 #define FLIPPER_PID	0x5740
 
 /* the longest transaction: what the app takes (protocol version 1) */
 #define FLIPPER_I2C_MAX	64
 
+/* -P flipper:<port>: through this serial port of the system (/dev/ttyACM0),
+   not the USB device; NULL: none named. -1: not a name */
+int flipper_select(const char *port);
+bool flipper_serial(void);		/* it goes through a serial port: one named, or macOS */
 int flipper_init(void);			/* -1 (the message printed): not opened, or not the app */
 int flipper_shutdown(void);
 int flipper_i2c_speed(unsigned int speed);

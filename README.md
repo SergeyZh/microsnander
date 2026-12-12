@@ -91,6 +91,8 @@ Windows and macOS are not supported and will not be, but you can still work from
 the programmer into another device that runs microsnander (a router, a computer, a camera, a
 TV box on Linux) and open its [web page](#web-mode) or log in to it over SSH. If that does not
 suit you, or for EEPROM chips, which MicroSNANDer does not handle, use a native program.
+One thing does run on macOS, built from source: the SigmaStar ISP
+[through a Flipper Zero](#through-a-flipper-zero).
 
 ## Requirements
 
@@ -214,7 +216,8 @@ microsnander [options]
                 the file or -l)
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
                 flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and
-                -q only (never chosen by auto)
+                -q only (never chosen by auto); flipper:<port>: through its serial
+                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
@@ -643,9 +646,21 @@ many STM32 devices, so it is never chosen by itself: give `-P flipper` every tim
   add no strong pull-ups of your own: the TX of the SoC of an Aqara G3 cannot pull 1.8 kΩ low.
   The board is powered on its own.
 - Start the I2C Bridge app on the Flipper before microsnander and leave it open. While it runs
-  it has the USB serial port of the Flipper (its CLI and qFlipper do not). microsnander lets the
-  `cdc_acm` driver go for the run (`/dev/ttyACM*` goes away) and gives it back after. When the
-  CLI of the Flipper answers instead of the app, it says to start the app.
+  it has the USB serial port of the Flipper (its CLI and qFlipper do not). On Linux microsnander
+  lets the `cdc_acm` driver go for the run (`/dev/ttyACM*` goes away) and gives it back after.
+  When the CLI of the Flipper answers instead of the app, it says to start the app.
+- By the serial port: `-P flipper:<port>` talks to the app through the serial port that the
+  system made of the Flipper, `-P flipper:/dev/ttyACM0` on Linux. No USB interface is claimed
+  and `cdc_acm` keeps the port. A port that another program has open (a terminal, qFlipper) is
+  refused, and microsnander says so. Run it once the app is open: the Flipper leaves USB and
+  comes back when the app starts and when it exits, and the port with it.
+- macOS: `-P flipper` alone goes through the serial port too, the one port that matches
+  `/dev/cu.usbmodemflip_*`. With none, or with several, it says so; with several, name one:
+  `-P flipper:/dev/cu.usbmodemflip_<name>1`. The system's own driver holds the port there and
+  libusb gets it only as root; by the serial port no `sudo` and no driver is needed. There is no
+  macOS binary: `brew install libusb pkg-config`, then `make -C src` (on macOS the Makefile
+  builds with libusb by itself, there is no usbfs there). Only the Flipper Zero is checked on
+  macOS so far; the CH341A, the CH347 and the EZP are not.
 - On a board that boots by itself (an Aqara G3, SSC336Q) the bridge takes no command once the
   boot loader runs: start it from the Flipper at power-on. In the app choose "SigmaStar: start
   at power-on", then power the board on (or off and on): the app starts the bridge within
@@ -656,6 +671,8 @@ many STM32 devices, so it is never chosen by itself: give `-P flipper` every tim
   has no `750K`.
 - Access to the USB device: as for the programmers, root or a udev rule (see
   [Requirements](#requirements)), here with `ATTR{idVendor}=="0483", ATTR{idProduct}=="5740"`.
+  With `-P flipper:<port>` it is the access to the port that counts (on Linux the group of
+  `/dev/ttyACM*`, often `dialout`).
 
 ```sh
 microsnander -P flipper -q                               # 0x49 must answer

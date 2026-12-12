@@ -92,6 +92,8 @@ Windows и macOS не поддерживаются и поддерживатьс
 ТВ-приставка на Linux) и откройте его [веб-страницу](#веб-режим) или зайдите на него по SSH.
 Если это не подходит, а также для микросхем EEPROM, с которыми MicroSNANDer не работает,
 возьмите нативную программу.
+Одно на macOS работает, при сборке из исходников: SigmaStar ISP
+[через Flipper Zero](#через-flipper-zero).
 
 ## Требования
 
@@ -217,7 +219,8 @@ microsnander [options]
                 the file or -l)
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
                 flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and
-                -q only (never chosen by auto)
+                -q only (never chosen by auto); flipper:<port>: through its serial
+                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
@@ -651,9 +654,22 @@ Flipper Zero с приложением I2C Bridge
   сильных подтяжек от себя не добавляйте: TX SoC у Aqara G3 не может притянуть к нулю 1,8 кОм.
   Плата питается сама.
 - Запустите на Flipper приложение I2C Bridge до microsnander и не закрывайте его. Пока оно
-  работает, USB-порт Flipper у него (у CLI и qFlipper его нет). microsnander на время работы
-  отцепляет драйвер `cdc_acm` (`/dev/ttyACM*` пропадает) и возвращает его после. Если вместо
-  приложения отвечает CLI Flipper, microsnander скажет запустить приложение.
+  работает, USB-порт Flipper у него (у CLI и qFlipper его нет). В Linux microsnander на время
+  работы отцепляет драйвер `cdc_acm` (`/dev/ttyACM*` пропадает) и возвращает его после. Если
+  вместо приложения отвечает CLI Flipper, microsnander скажет запустить приложение.
+- Через последовательный порт: `-P flipper:<порт>` общается с приложением через последовательный
+  порт, который система сделала из Flipper, в Linux `-P flipper:/dev/ttyACM0`. Интерфейсы USB не
+  захватываются, порт остаётся у `cdc_acm`. Порт, открытый другой программой (терминал,
+  qFlipper), не берётся, и microsnander об этом скажет. Запускайте, когда приложение уже
+  открыто: при запуске приложения и при выходе из него Flipper пропадает с USB и появляется
+  снова, а с ним и порт.
+- macOS: `-P flipper` и без порта идёт через последовательный порт, тот один, что подходит под
+  `/dev/cu.usbmodemflip_*`. Если такого нет или их несколько, microsnander скажет; из нескольких
+  укажите один: `-P flipper:/dev/cu.usbmodemflip_<имя>1`. Порт там держит драйвер самой
+  системы, и libusb получает его только от root; через последовательный порт не нужны ни
+  `sudo`, ни драйвер. Готового файла для macOS нет: `brew install libusb pkg-config`, затем
+  `make -C src` (на macOS Makefile сам собирает с libusb, usbfs там нет). На macOS пока проверен
+  только Flipper Zero; CH341A, CH347 и EZP не проверены.
 - На плате, которая загружается сама (Aqara G3, SSC336Q), мост не принимает команд, когда уже
   работает загрузчик: запустите его с Flipper при включении. В приложении выберите
   «SigmaStar: start at power-on», затем включите плату (или выключите и включите): приложение
@@ -664,6 +680,8 @@ Flipper Zero с приложением I2C Bridge
   `750K` у приложения нет.
 - Доступ к USB-устройству: как для программаторов, root или правило udev (см.
   [Требования](#требования)), здесь с `ATTR{idVendor}=="0483", ATTR{idProduct}=="5740"`.
+  С `-P flipper:<порт>` нужен доступ к самому порту (в Linux это группа `/dev/ttyACM*`, часто
+  `dialout`).
 
 ```sh
 microsnander -P flipper -q                               # должен ответить 0x49

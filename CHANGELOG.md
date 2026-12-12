@@ -4,6 +4,20 @@ The version lives in `_VER` in `src/main.c`. Binaries are published only as the
 [`latest`](https://github.com/OpenIPC/microsnander/releases/latest) release, rebuilt
 from every push to `main`; this file is the change history.
 
+## 1.58.0 — 2026-12-13
+
+- `-P flipper:<port>`: microsnander talks to the I2C Bridge app through the serial port that the
+  system made of the Flipper (`-P flipper:/dev/ttyACM0`). No USB interface is claimed and
+  `cdc_acm` is not detached. A port that another program has open (a terminal, qFlipper) is
+  refused with a message that says so. A plain `-P flipper` on Linux is as before.
+- macOS: `-P flipper` goes through the serial port by itself, the one port that matches
+  `/dev/cu.usbmodemflip_*`. None or several is an error that says so; with several, name one with
+  `-P flipper:<port>`. The system's own driver holds the port there and libusb gets it only as
+  root; by the serial port no `sudo` and no driver is needed.
+- `make -C src` on macOS: there is no usbfs there, so the Makefile builds with libusb by itself
+  (`brew install libusb pkg-config`), gives the linker no `-s` and strips the binary after the
+  link. Only the Flipper Zero is checked on macOS so far; the CH341A, the CH347 and the EZP are not.
+
 ## 1.57.0 — 2026-12-12
 
 - `-P flipper`: a Flipper Zero with the I2C Bridge app is the I2C master of the SigmaStar ISP
