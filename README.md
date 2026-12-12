@@ -655,9 +655,9 @@ app do not use it.
   use the software I2C on the same pins, which also gives a `/dev/i2c-N`: in `config.txt`
   replace `dtparam=i2c_arm=on` with `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=2,i2c_gpio_scl=3`
   and use `-P i2c:/dev/i2c-3`. Or use a Raspberry Pi 5, whose I2C is in its RP1 chip.
-- `-q` asks each address the way the CH341A does: the address with the read bit, no data. A bus
-  that takes no transaction without data (that of a Raspberry Pi 5) reads one byte instead, as
-  `i2cdetect -r` does.
+- `-q` asks each address by reading one byte, as `i2cdetect -r` does: the address goes with the
+  read bit, as from the CH341A. A read of no data is not used: the I2C of a Raspberry Pi 1 to 4
+  reports it as done for every address.
 
 ```sh
 microsnander -P i2c -m sigmastar -i -q              # 0x49 must answer, then the flash

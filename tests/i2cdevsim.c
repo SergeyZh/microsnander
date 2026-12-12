@@ -38,7 +38,7 @@ static void check(int ok, const char *what) { printf("%s %s\n", ok ? "ok  " : "F
 static char opened[256];
 static int opens, closes, open_fd = -1;
 static unsigned long funcs = I2C_FUNC_I2C | I2C_FUNC_SMBUS_EMUL;
-static int rdwr, zero_len_msgs, byte_probes, bad_msgs, max_len;
+static int rdwr, byte_probes, bad_msgs, max_len;
 
 static int fake_open(const char *path, int flags, ...)
 {
@@ -116,11 +116,11 @@ static int fake_ioctl(int fd, unsigned long req, ...)
 	rdwr++;
 	if (d->nmsgs != 1 || m->flags & ~I2C_M_RD) { bad_msgs++; errno = EINVAL; return -1; }
 	if (m->len > max_len) max_len = m->len;
-	if (!m->len) {
-		if (!(funcs & I2C_FUNC_SMBUS_QUICK)) { errno = EOPNOTSUPP; return -1; }	/* as the RP1 */
-		if (!(m->flags & I2C_M_RD)) bad_msgs++;		/* the probe is a read, as on the CH341A */
-		zero_len_msgs++;
-	} else if (m->len == 1 && m->flags & I2C_M_RD && !reading)
+	if (!m->len) {		/* the BCM2835 of a Pi 1 to 4: "done" for every address */
+		bad_msgs++;
+		return 1;
+	}
+	if (m->len == 1 && m->flags & I2C_M_RD && !reading)
 		byte_probes++;
 	if (m->addr == 0x49) {
 		if (!(m->flags & I2C_M_RD) && m->len <= sizeof(log49)) memcpy(log49, m->buf, m->len);
@@ -209,15 +209,15 @@ int main(void)
 	check(i2cdev_write(0x22, (const unsigned char *)"\x00", 1) && i2cdev_read(0x22, buf, 2), "  nothing at 0x22: NACK is -1");
 	check(i2cdev_read(0x49, NULL, 0) == 0 && i2cdev_read(0x22, NULL, 0) < 0 && i2cdev_read(0x59, NULL, 0) < 0,
 	      "a read of 0 bytes tells whether the address answers (0x49 yes, 0x22 and the locked 0x59 no)");
-	check(zero_len_msgs == 3 && !byte_probes && !bad_msgs, "  as a message of no data with the read bit, as the CH341A sends it");
+	check(byte_probes == 3 && !bad_msgs, "  as a read of one byte, never a message of no data (a Pi 1 to 4 says yes to that for every address)");
 	before = rdwr;
 	memset(wr, 0, sizeof(wr));
 	check(i2cdev_write(0x49, wr, I2CDEV_MAX + 1) < 0 && i2cdev_read(0x49, buf, I2CDEV_MAX + 1) < 0 && rdwr == before,
 	      "past I2CDEV_MAX: refused, nothing sent");
 
 	/* -q over it: no clock to set, 128 probes */
-	before = zero_len_msgs;
-	check(!i2c_scan(programmer) && zero_len_msgs == before + 128, "-q: every address probed, no clock set");
+	before = byte_probes;
+	check(!i2c_scan(programmer) && byte_probes == before + 128 && !bad_msgs, "-q: every address probed, no clock set");
 
 	/* the SigmaStar ISP over it */
 	isp = sigmastar_attach(programmer);
@@ -247,13 +247,12 @@ int main(void)
 	before = closes;
 	check(!programmer_shutdown() && closes == before + 1 && open_fd < 0, "programmer_shutdown closes the device");
 
-	/* a bus that takes no transaction of no data (the RP1 of a Pi 5): a probe reads a byte */
+	/* a bus with no SMBus quick command (the RP1 of a Pi 5): the same */
 	funcs = I2C_FUNC_I2C;
 	serdb = mstar = byte_probes = 0;
 	programmer_select("i2c");
-	before = zero_len_msgs;
 	check(!programmer_init(NULL) && i2cdev_read(0x49, NULL, 0) == 0 && i2cdev_read(0x22, NULL, 0) < 0 &&
-	      byte_probes == 2 && zero_len_msgs == before, "no quick command on the bus: the probe reads one byte instead");
+	      byte_probes == 2 && !bad_msgs, "no quick command on the bus: the probe is the same read of one byte");
 	check(sigmastar_attach(programmer) && serdb && mstar == 1, "  the attach works over it");
 	programmer_shutdown();
 

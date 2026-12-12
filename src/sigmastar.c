@@ -34,6 +34,7 @@ static int speed = 1;			/* 100 kHz */
 static const struct programmer *bus;	/* the programmer whose I2C it is */
 static struct programmer isp;		/* bus with send and cs of the bridge */
 static bool stuck;			/* an end of a command failed: CS may still be low */
+static bool in_read;			/* a 0x11 went in this command: the next reads go on from it */
 
 static const struct { const char *name; int code; } speeds[] = {
 	{ "20K", 0 }, { "100K", 1 }, { "400K", 2 }, { "750K", 3 },
@@ -76,6 +77,7 @@ static int isp_send(unsigned int writecnt, unsigned int readcnt, const unsigned 
 
 		buf[0] = ISP_WRITE;
 		memcpy(buf + 1, writearr + done, n);
+		in_read = false;
 		if (bus->i2c_write(ISP_ADDR, buf, n + 1))
 			return -1;
 		done += n;
@@ -83,8 +85,13 @@ static int isp_send(unsigned int writecnt, unsigned int readcnt, const unsigned 
 	for (unsigned int done = 0; done < readcnt; ) {
 		unsigned int n = readcnt - done < bus->i2c_max ? readcnt - done : bus->i2c_max;
 
+		/* one 0x11 a command: the SPI NAND driver reads an ID a byte a call,
+		   and a 0x11 again would cost a byte (#97) */
 		buf[0] = ISP_READ;
-		if ((done == 0 && bus->i2c_write(ISP_ADDR, buf, 1)) || bus->i2c_read(ISP_ADDR, readarr + done, n))
+		if (!in_read && bus->i2c_write(ISP_ADDR, buf, 1))
+			return -1;
+		in_read = true;
+		if (bus->i2c_read(ISP_ADDR, readarr + done, n))
 			return -1;
 		done += n;
 	}
@@ -95,6 +102,7 @@ static int isp_cs(bool low)
 {
 	unsigned char end = ISP_END;
 
+	in_read = false;
 	if (low)
 		return 0;
 	if (bus->i2c_write(ISP_ADDR, &end, 1)) {
@@ -158,6 +166,7 @@ const struct programmer *sigmastar_attach(const struct programmer *p)
 	}
 	bus = p;
 	stuck = false;
+	in_read = false;
 	if (p->i2c_speed && p->i2c_speed(speed))
 		return NULL;
 	if (!strcmp(p->key, "ch341a"))

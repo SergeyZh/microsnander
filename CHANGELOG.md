@@ -11,14 +11,17 @@ from every push to `main`; this file is the change history.
   `-P i2c:/dev/i2c-N` takes another bus, such as the software I2C of `dtoverlay=i2c-gpio`.
   It goes through the i2c-dev driver, up to 64 bytes a transaction, and is never chosen by
   `auto`. The README tells the wiring and the setup of a Raspberry Pi.
-- `-q` and the probe of `-m sigmastar` send the address with the read bit and no data, as the
-  CH341A and the CH347 do; on a bus that takes no transaction without data (a Raspberry Pi 5)
-  they read one byte instead, as `i2cdetect -r`.
+- `-q` and the probe of `-m sigmastar` read one byte, as `i2cdetect -r`: the address goes with
+  the read bit, as from the CH341A and the CH347. A read of no data is not sent: the I2C of a
+  Raspberry Pi 1 to 4 reports it as done for every address.
 - Its clock is set by its driver (`dtparam=i2c_arm_baudrate=` in `config.txt`): `-S` with
   `-P i2c` is refused, and says where to set it.
 - `-P i2c` has no SPI: without `-m sigmastar` (other than `-q` alone), and with `-W`, it is
   refused before the bus is opened. A chip search through a programmer without SPI stops with a
   message instead of calling a send that is not there.
+- SigmaStar ISP: one 0x11 a command. The SPI NAND driver reads the ID a byte a call, and each
+  call sent 0x11 again, which costs a byte (#97): an SPI NAND chip read as `24 24 24` and was
+  not found. Found on an Aqara G3 (SSC336Q, MICRON MT29F2G01) through `-P i2c` on a Raspberry Pi.
 
 ## 1.56.0 — 2026-12-09
 

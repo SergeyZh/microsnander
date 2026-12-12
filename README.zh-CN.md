@@ -538,8 +538,8 @@ microsnander -m sigmastar -w u-boot.bin -v       # 写入可用的引导程序
   不同，请在相同引脚上使用软件 I2C，它同样提供 `/dev/i2c-N`：在 `config.txt` 中把
   `dtparam=i2c_arm=on` 换成 `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=2,i2c_gpio_scl=3`，并使用
   `-P i2c:/dev/i2c-3`。或者使用 Raspberry Pi 5，其 I2C 位于 RP1 芯片中。
-- `-q` 以与 CH341A 相同的方式询问每个地址：带读位的地址，无数据。不接受无数据事务的总线
-  （如 Raspberry Pi 5 的）改为读取一个字节，与 `i2cdetect -r` 相同。
+- `-q` 通过读取一个字节询问每个地址，与 `i2cdetect -r` 相同：地址带读位，与 CH341A 相同。
+  不使用无数据的读取：Raspberry Pi 1 至 4 的 I2C 对任何地址都会报告此类读取成功。
 
 ```sh
 microsnander -P i2c -m sigmastar -i -q              # 0x49 必须有响应，然后是闪存

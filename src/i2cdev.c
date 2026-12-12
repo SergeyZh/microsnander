@@ -14,7 +14,6 @@
  */
 #include <errno.h>
 #include <fcntl.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -27,7 +26,6 @@
 static char path[128] = I2CDEV_DEFAULT;
 char i2cdev_name[sizeof(path) + 8] = "host (" I2CDEV_DEFAULT ")";
 static int fd = -1;
-static bool zero_len;			/* the bus takes a transaction of no data */
 
 int i2cdev_select(const char *dev)
 {
@@ -59,9 +57,7 @@ int i2cdev_init(void)
 		fd = -1;
 		return -1;
 	}
-	/* a bus with no quick command (the RP1 of a Raspberry Pi 5) takes no transaction of no data */
-	zero_len = funcs & I2C_FUNC_SMBUS_QUICK;
-	verbose("Programmer: I2C %s%s.\n", path, zero_len ? "" : ", the addresses probed by reading a byte");
+	verbose("Programmer: I2C %s.\n", path);
 	return 0;
 }
 
@@ -89,16 +85,17 @@ int i2cdev_write(unsigned char addr, const unsigned char *buf, unsigned int len)
 	return xfer(addr, 0, (unsigned char *)buf, len);
 }
 
-/* A read of 0 bytes, whether the address answers, is the address with the
-   read bit and STOP, as the CH341A and the CH347 send it: the SigmaStar debug
-   port at 0x59 does not answer it until it is unlocked, and sigmastar.c goes
-   by that. A bus without such transactions reads one byte instead, as
-   i2cdetect -r does: the same address byte, and its ACK tells the same. */
+/* A read of 0 bytes, whether the address answers, reads one byte, as
+   i2cdetect -r does: the address goes with the read bit, as the CH341A and the
+   CH347 send it (the SigmaStar debug port at 0x59 does not answer it until it
+   is unlocked, and sigmastar.c goes by that), and its ACK tells. A message of
+   no data is not sent: the controller of a Raspberry Pi 1 to 4 reports such a
+   read as done for every address, whether one answers or not. */
 int i2cdev_read(unsigned char addr, unsigned char *buf, unsigned int len)
 {
 	unsigned char byte;
 
-	if (!len && !zero_len)
+	if (!len)
 		return xfer(addr, I2C_M_RD, &byte, 1);
 	return xfer(addr, I2C_M_RD, buf, len);
 }
