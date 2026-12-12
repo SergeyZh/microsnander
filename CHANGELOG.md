@@ -4,6 +4,24 @@ The version lives in `_VER` in `src/main.c`. Binaries are published only as the
 [`latest`](https://github.com/OpenIPC/microsnander/releases/latest) release, rebuilt
 from every push to `main`; this file is the change history.
 
+## 1.57.0 — 2026-12-12
+
+- `-P flipper`: a Flipper Zero with the I2C Bridge app is the I2C master of the SigmaStar ISP
+  (`-m sigmastar`) and of `-q`, on its pins 15 (SDA) and 16 (SCL). microsnander talks to the app
+  over the USB serial port of the Flipper (`0483:5740`): `cdc_acm` lets the port go for the run
+  and gets it back after. Up to 64 bytes a transaction; `-S` takes `20K`, `100K` and `400K`. The
+  USB ID is that of many STM32 serial ports, so `auto` never takes it. When the Flipper answers
+  with its CLI, microsnander says to start the app; when the bridge does not answer, how to start
+  it from the Flipper at power-on. The README tells the wiring.
+- `-P flipper` has no SPI: without `-m sigmastar` (other than `-q` alone), and with `-W`, it is
+  refused before it is opened. A chip search through a programmer without SPI stops with a
+  message instead of calling a send that is not there.
+- SigmaStar ISP: one 0x11 a command. The SPI NAND driver reads the ID a byte a call, and each
+  call sent 0x11 again, which costs a byte (#97): an SPI NAND chip read as `24 24 24` and was
+  not found. Found on an Aqara G3 (SSC336Q, MICRON MT29F2G01) through the I2C of a Raspberry Pi.
+- SigmaStar ISP: when the bridge refuses the start and the end of a command too, it says that the
+  bridge takes no command, instead of stopping without a word.
+
 ## 1.56.0 — 2026-12-09
 
 - The output says what was found, one line each: `Programmer:`, `Chip:` (name, SPI NOR or
