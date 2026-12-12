@@ -519,7 +519,7 @@ microsnander -m sigmastar -w u-boot.bin -v       # 写入可用的引导程序
 
 ### 通过 Flipper Zero
 
-装有 I2C Bridge 应用（[flipper-i2c-bridge](https://github.com/OpenIPC/flipper-i2c-bridge)）的
+装有 I2C Bridge 应用（[flipper-i2c-bridge](https://github.com/SergeyZh/flipper-i2c-bridge)）的
 Flipper Zero 是 USB 上的 I2C 主机：`-P flipper`。它只能与 `-m sigmastar` 和 `-q` 一起使用：它没有 SPI，
 因此其他操作、`-W` 和 Android 应用都不使用它。它的 USB ID `0483:5740` 是许多 STM32 设备串口的 ID，
 因此永远不会被自动选择：每次都请指定 `-P flipper`。

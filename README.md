@@ -633,7 +633,7 @@ hundred KB is minutes; a whole 16 MB chip is much longer.
 ### Through a Flipper Zero
 
 A Flipper Zero with the I2C Bridge app
-([flipper-i2c-bridge](https://github.com/OpenIPC/flipper-i2c-bridge)) is an I2C master on USB:
+([flipper-i2c-bridge](https://github.com/SergeyZh/flipper-i2c-bridge)) is an I2C master on USB:
 `-P flipper`. It works only with `-m sigmastar` and `-q`: it has no SPI, so other operations,
 `-W` and the Android app do not use it. Its USB ID, `0483:5740`, is that of the serial port of
 many STM32 devices, so it is never chosen by itself: give `-P flipper` every time.

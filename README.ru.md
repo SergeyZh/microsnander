@@ -640,7 +640,7 @@ microsnander -m sigmastar -w u-boot.bin -v       # рабочий загрузч
 ### Через Flipper Zero
 
 Flipper Zero с приложением I2C Bridge
-([flipper-i2c-bridge](https://github.com/OpenIPC/flipper-i2c-bridge)) — ведущий I2C на USB:
+([flipper-i2c-bridge](https://github.com/SergeyZh/flipper-i2c-bridge)) — ведущий I2C на USB:
 `-P flipper`. Работает только с `-m sigmastar` и `-q`: SPI у него нет, поэтому другие операции,
 `-W` и приложение для Android его не используют. Его USB ID, `0483:5740`, — это ID
 последовательного порта многих устройств на STM32, поэтому сам он не выбирается никогда:
