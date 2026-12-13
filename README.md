@@ -642,9 +642,14 @@ A Flipper Zero with the I2C Bridge app
 many STM32 devices, so it is never chosen by itself: give `-P flipper` every time.
 
 - Wires, at 3.3 V: TX of the board to pin 15 of the Flipper (SDA, PC1), RX of the board to
-  pin 16 (SCL, PC0), GND to GND (pin 8, 11 or 18). The app turns on the pull-ups of the Flipper;
-  add no strong pull-ups of your own: the TX of the SoC of an Aqara G3 cannot pull 1.8 kΩ low.
-  The board is powered on its own.
+  pin 16 (SCL, PC0), GND to GND (pin 8, 11 or 18). The board is powered on its own.
+- Pull-ups: the app turns on those of the Flipper (about 40 kΩ), which are enough up to
+  `-S 100K`. For `-S 400K` add 10 kΩ from SDA (pin 15) to 3.3 V (pin 9 of the Flipper) and 10 kΩ
+  from SCL (pin 16) to 3.3 V: without them a bit that is 1 is sometimes read as 0, and no error
+  shows. On an Aqara G3, of 11 reads of one 128 KB block at 400K, 2 came back wrong with
+  `Status: OK` and 1 stopped; with the 10 kΩ pull-ups 60 of 60 were right, at about 25 KB/s. Add
+  no strong pull-ups: the TX of the SoC of an Aqara G3 cannot pull 1.8 kΩ low. Read with `-v`
+  in any case: nothing else checks the bytes on the I2C wires.
 - Start the I2C Bridge app on the Flipper before microsnander and leave it open. While it runs
   it has the USB serial port of the Flipper (its CLI and qFlipper do not). On Linux microsnander
   lets the `cdc_acm` driver go for the run (`/dev/ttyACM*` goes away) and gives it back after.
@@ -668,7 +673,7 @@ many STM32 devices, so it is never chosen by itself: give `-P flipper` every tim
   refused the start and goes on: the bridge is on already. When the bridge does not answer,
   microsnander says how to start it.
 - `-S` is the I2C clock, as with the other programmers: `20K`, `100K` (default), `400K`. The app
-  has no `750K`.
+  has no `750K`. `400K` needs the 10 kΩ pull-ups (above).
 - Access to the USB device: as for the programmers, root or a udev rule (see
   [Requirements](#requirements)), here with `ATTR{idVendor}=="0483", ATTR{idProduct}=="5740"`.
   With `-P flipper:<port>` it is the access to the port that counts (on Linux the group of

@@ -527,8 +527,13 @@ Flipper Zero 是 USB 上的 I2C 主机：`-P flipper`。它只能与 `-m sigmast
 因此永远不会被自动选择：每次都请指定 `-P flipper`。
 
 - 接线，3.3 V 电平：板子的 TX 接 Flipper 的引脚 15（SDA，PC1），板子的 RX 接引脚 16（SCL，PC0），
-  GND 接 GND（引脚 8、11 或 18）。应用会打开 Flipper 自身的上拉电阻；不要另加强上拉：Aqara G3 的
-  SoC 的 TX 无法把 1.8 kΩ 上拉拉低。板子自行供电。
+  GND 接 GND（引脚 8、11 或 18）。板子自行供电。
+- 上拉电阻：应用会打开 Flipper 自身的上拉（约 40 kΩ），在 `-S 100K` 及以下够用。使用 `-S 400K` 时，
+  请在 SDA（引脚 15）与 3.3 V（Flipper 的引脚 9）之间、SCL（引脚 16）与 3.3 V 之间各加一个 10 kΩ
+  电阻：不加时，为 1 的位有时会被读成 0，而且不会报错。在 Aqara G3 上，以 400K 读同一个 128 KB 的块
+  11 次，有 2 次数据错误却显示 `Status: OK`，1 次中断；加上 10 kΩ 上拉后 60 次全部正确，速度约
+  25 KB/s。不要加强上拉：Aqara G3 的 SoC 的 TX 无法把 1.8 kΩ 上拉拉低。无论如何都请用 `-v` 读取：
+  除此之外没有任何东西校验 I2C 线上的字节。
 - 在运行 microsnander 之前在 Flipper 上启动 I2C Bridge 应用，并保持打开。应用运行期间 Flipper 的
   USB 串口归它使用（CLI 和 qFlipper 无法使用）。在 Linux 上，microsnander 在运行期间让 `cdc_acm`
   驱动释放该端口（`/dev/ttyACM*` 会消失），结束后再交还。如果应答的是 Flipper 的 CLI 而不是应用，
@@ -547,7 +552,8 @@ Flipper Zero 是 USB 上的 I2C 主机：`-P flipper`。它只能与 `-m sigmast
   启动它。在应用中选择 "SigmaStar: start at power-on"，然后给板子上电（或断电再上电）：应用会在
   几毫秒内启动桥并显示闪存 ID。然后运行 microsnander。它会提示桥拒绝了启动并继续：桥已经开启。
   桥无响应时，microsnander 会提示如何启动它。
-- `-S` 为 I2C 时钟，与其他编程器相同：`20K`、`100K`（默认）、`400K`。应用不支持 `750K`。
+- `-S` 为 I2C 时钟，与其他编程器相同：`20K`、`100K`（默认）、`400K`。应用不支持 `750K`。`400K`
+  需要 10 kΩ 上拉电阻（见上）。
 - USB 设备的访问权限：与编程器相同，使用 root 或 udev 规则（见[系统要求](#系统要求)），这里为
   `ATTR{idVendor}=="0483", ATTR{idProduct}=="5740"`。使用 `-P flipper:<端口>` 时需要的是对该端口
   本身的访问权限（在 Linux 上是 `/dev/ttyACM*` 所属的组，通常为 `dialout`）。
