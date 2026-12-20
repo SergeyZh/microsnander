@@ -1,5 +1,5 @@
 /*
- * flipper.h — a Flipper Zero with the I2C Bridge app as a programmer:
+ * flipper.h — a Flipper Zero with the microsnander app as a programmer:
  * -P flipper, or -P flipper:<port> through its serial port. An I2C master
  * only, no SPI: it is for the SigmaStar ISP (-m sigmastar) and -q.
  *

@@ -1,6 +1,6 @@
 /*
  * flipper.c — a Flipper Zero as the I2C master of the SigmaStar ISP
- * (-m sigmastar) and of -q: -P flipper. The Flipper runs the I2C Bridge app,
+ * (-m sigmastar) and of -q: -P flipper. The Flipper runs the microsnander app,
  * which takes requests on the USB serial port of the Flipper (CDC ACM,
  * 0483:5740, channel 0) and makes each one I2C transaction on its pins 15
  * (SDA) and 16 (SCL).
@@ -228,7 +228,7 @@ static int request(unsigned char cmd, const unsigned char *payload, unsigned int
 			if (greeting)
 				verbose("Flipper: %d bytes of an answer to HELLO: %s\n", got, port_error(ret));
 			else if (ret == LIBUSB_ERROR_TIMEOUT)
-				printf("Flipper: %s in %d ms (is the I2C Bridge app still running?).\n",
+				printf("Flipper: %s in %d ms (is the microsnander app on the Flipper still running?).\n",
 				       got ? "the answer was cut short" : "no answer", FLIPPER_TIMEOUT);
 			else
 				printf("Flipper: the %s read failed: %s.\n", tty < 0 ? "USB" : "serial port", port_error(ret));
@@ -262,11 +262,11 @@ static int status(int st)
 	if (st == ST_OK)
 		return 0;
 	if (st == ST_BAD)
-		printf("Flipper: the I2C Bridge app did not take a request (bad request).\n");
+		printf("Flipper: the microsnander app did not take a request (bad request).\n");
 	else if (st == ST_BUS)
 		verbose("Flipper: an I2C bus error or timeout\n");
 	else if (st > ST_BUS)
-		printf("Flipper: the I2C Bridge app answered with status %d.\n", st);
+		printf("Flipper: the microsnander app answered with status %d.\n", st);
 	return -1;
 }
 
@@ -329,7 +329,7 @@ static const char *port_name(void)
 	if (n == 1)
 		return one;
 	if (!n)
-		printf("Programmer: no serial port of a Flipper Zero (%s*) found: connect it and start the I2C Bridge app.\n", ports);
+		printf("Programmer: no serial port of a Flipper Zero (%s*) found: connect it and start the microsnander app on it.\n", ports);
 	else
 		printf("Programmer: %u serial ports of a Flipper Zero (%s*) found; name one: -P flipper:<port>.\n", n, ports);
 	return NULL;
@@ -433,19 +433,19 @@ int flipper_init(void)
 	greeting = false;
 	if (ret != ST_OK || n != sizeof(hello) || memcmp(hello, "I2CB", 4)) {
 		/* the CLI of the Flipper, or another device of this USB ID */
-		printf("Programmer: the Flipper Zero does not answer as the I2C Bridge app: start the I2C Bridge app on the Flipper.\n");
+		printf("Programmer: the Flipper Zero does not answer as the microsnander app: start the microsnander app on the Flipper.\n");
 		goto fail;
 	}
 	if (hello[4] != 1) {
-		printf("Programmer: the I2C Bridge app on the Flipper speaks protocol %u, this microsnander 1:\n"
+		printf("Programmer: the microsnander app on the Flipper speaks protocol %u, this microsnander 1:\n"
 		       "update the older one.\n", hello[4]);
 		goto fail;
 	}
 	if (hello[5] < FLIPPER_I2C_MAX) {
-		printf("Programmer: the I2C Bridge app takes %u bytes a transaction; %d are needed.\n", hello[5], FLIPPER_I2C_MAX);
+		printf("Programmer: the microsnander app on the Flipper takes %u bytes a transaction; %d are needed.\n", hello[5], FLIPPER_I2C_MAX);
 		goto fail;
 	}
-	printf("Programmer: Flipper Zero, the I2C Bridge app\n");
+	printf("Programmer: Flipper Zero, the microsnander app\n");
 	return 0;
 
 fail:
@@ -514,10 +514,10 @@ void flipper_isp_hint(void)
 	unsigned int n = 0;
 
 	if (request(CMD_STATE, NULL, 0, &started, 1, &n) == ST_OK && n == 1 && started)
-		printf("The I2C Bridge app started the bridge at power-on, but it does not answer now: check the wires,\n"
+		printf("The microsnander app started the bridge at power-on, but it does not answer now: check the wires,\n"
 		       "then start it again: \"SigmaStar: start at power-on\" on the Flipper, and power the board off and on.\n");
 	else
-		printf("On the Flipper choose \"SigmaStar: start at power-on\" in the I2C Bridge app, then power the board\n"
+		printf("On the Flipper choose \"SigmaStar: start at power-on\" in the microsnander app, then power the board\n"
 		       "off and on: some boards (an Aqara G3) take the bridge only when it is started within milliseconds\n"
 		       "of power-on, before their boot loader prints. Then run this again.\n");
 }

@@ -1,6 +1,6 @@
 /* tests/flippersim.c — src/flipper.c (-P flipper) against a fake libusb that
    plays a Flipper Zero: the configuration of its USB serial port (CDC ACM),
-   cdc_acm on it, and the I2C Bridge app on its bulk endpoints, as the
+   cdc_acm on it, and the microsnander app on its bulk endpoints, as the
    protocol (version 1) has it; or its CLI, or nothing. On the app's I2C bus a
    SigmaStar ISP bridge at 0x49 with a SPI NOR behind it, and a debug port at
    0x59 that answers no read until it is unlocked; nothing else answers.

@@ -100,7 +100,7 @@ void usage(int code)
 		" -c <filename>  compare the chip with the file, nothing written (from -a, as long as\n"\
 		"                the file or -l)\n"\
 		" -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);\n"\
-		"                flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and\n"\
+		"                flipper: a Flipper Zero with the microsnander app, for -m sigmastar and\n"\
 		"                -q only (never chosen by auto); flipper:<port>: through its serial\n"\
 		"                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)\n"\
 		" -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,\n"\

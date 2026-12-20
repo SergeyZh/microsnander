@@ -25,7 +25,7 @@ static const struct programmer programmers[] = {
 	{ "ch347",  "CH347",  0x1a86, { 0x55db, 0x55de }, ch347_spi_init, ch347_spi_shutdown, ch347_spi_send_command, ch347_cs, true,
 	  NULL, ch347_i2c_speed, ch347_i2c_write, ch347_i2c_read, CH347_I2C_MAX, false, ch347_set_speed, ch347_speed_list },
 	{ "ezp",    "EZP",    0x1fc8, { 0x310b, 0x310c, 0x310d }, ezp_init, ezp_shutdown, NULL, NULL, false, ezp_flash_init },
-	/* an I2C master only, with the I2C Bridge app on it */
+	/* an I2C master only, with the microsnander app on it */
 	{ "flipper", "Flipper Zero", FLIPPER_VID, { FLIPPER_PID }, flipper_init, flipper_shutdown, NULL, NULL, false,
 	  NULL, flipper_i2c_speed, flipper_i2c_write, flipper_i2c_read, FLIPPER_I2C_MAX, false, NULL, NULL, flipper_isp_hint },
 };

@@ -192,7 +192,7 @@ microsnander [options]
  -c <filename>  compare the chip with the file, nothing written (from -a, as long as
                 the file or -l)
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
-                flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and
+                flipper: a Flipper Zero with the microsnander app, for -m sigmastar and
                 -q only (never chosen by auto); flipper:<port>: through its serial
                 port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
@@ -504,7 +504,7 @@ SPI NOR 芯片可以直接在板上读写，无需拆焊：用测试夹（SOIC-8
 - 接线：SoC 的 UART 接编程器的 I2C，TX 接 SDA，RX 接 SCL，并连接 GND。板子自行供电；桥无响应时，
   给板子重新上电通常有效。黑色 CH341A 板未改为 3.3 V 时，SDA 和 SCL 上为 5 V，而 SoC 的 UART 不适用该电压。
 - I2C 主机为 CH341A 或 CH347（CH347T 模式 1、CH347F），照常用 `-P` 选择或自动选择；EZP 编程器没有 I2C。
-  也可以用 `-P flipper` 使用装有 I2C Bridge 应用的 Flipper Zero（[见下文](#通过-flipper-zero)）。
+  也可以用 `-P flipper` 使用装有 microsnander 应用的 Flipper Zero（[见下文](#通过-flipper-zero)）。
 - 此模式下 `-S` 为 I2C 时钟：`20K`、`100K`（默认）、`400K`、`750K`。
 - `-q` 列出有响应的 I2C 地址，用于检查接线（桥为 `0x49`，SoC 调试端口为 `0x59`，解锁前可能没有响应）：可单独使用，也可在操作之前，如 `-m sigmastar -i -q`。此后 CH347F 的引脚仍为 I2C：通过 SPI 操作芯片前请重新插拔。
 - 其余与插座中的芯片相同：`-i`、`-r`、`-w`、`-e`、`-v`、`-a`、`-l`，SPI NOR 和 SPI NAND。Web 模式和
@@ -521,7 +521,7 @@ microsnander -m sigmastar -w u-boot.bin -v       # 写入可用的引导程序
 
 ### 通过 Flipper Zero
 
-装有 I2C Bridge 应用（[flipper-i2c-bridge](https://github.com/SergeyZh/flipper-i2c-bridge)）的
+装有 microsnander 应用（[flipper-microsnander](https://github.com/SergeyZh/flipper-microsnander)）的
 Flipper Zero 是 USB 上的 I2C 主机：`-P flipper`。它只能与 `-m sigmastar` 和 `-q` 一起使用：它没有 SPI，
 因此其他操作、`-W` 和 Android 应用都不使用它。它的 USB ID `0483:5740` 是许多 STM32 设备串口的 ID，
 因此永远不会被自动选择：每次都请指定 `-P flipper`。
@@ -534,8 +534,8 @@ Flipper Zero 是 USB 上的 I2C 主机：`-P flipper`。它只能与 `-m sigmast
   11 次，有 2 次数据错误却显示 `Status: OK`，1 次中断；加上 10 kΩ 上拉后 60 次全部正确，速度约
   25 KB/s。不要加强上拉：Aqara G3 的 SoC 的 TX 无法把 1.8 kΩ 上拉拉低。无论如何都请用 `-v` 读取：
   除此之外没有任何东西校验 I2C 线上的字节。
-- 在运行 microsnander 之前在 Flipper 上启动 I2C Bridge 应用，并保持打开。应用运行期间 Flipper 的
-  USB 串口归它使用（CLI 和 qFlipper 无法使用）。在 Linux 上，microsnander 在运行期间让 `cdc_acm`
+- 在电脑上运行 microsnander 之前，先在 Flipper 上启动 microsnander 应用，并保持打开。应用运行期间
+  Flipper 的 USB 串口归它使用（CLI 和 qFlipper 无法使用）。在 Linux 上，microsnander 在运行期间让 `cdc_acm`
   驱动释放该端口（`/dev/ttyACM*` 会消失），结束后再交还。如果应答的是 Flipper 的 CLI 而不是应用，
   microsnander 会提示启动应用。
 - 通过串口：`-P flipper:<端口>` 通过系统为 Flipper 创建的串口与应用通信，在 Linux 上为

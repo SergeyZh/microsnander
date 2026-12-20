@@ -1,6 +1,6 @@
 # MicroSNANDer: SPI NOR/NAND programmer for CH341A, CH347 and EZP. It talks to
 # the programmers through the Linux usbfs (/dev/bus/usb) itself, no libusb.
-# The SigmaStar ISP also runs on a Flipper Zero with the I2C Bridge app.
+# The SigmaStar ISP also runs on a Flipper Zero with the microsnander app.
 #
 #   make                         native build
 #   make CC=<cross>gcc LDFLAGS=-static

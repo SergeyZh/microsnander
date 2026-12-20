@@ -6,8 +6,8 @@ from every push to `main`; this file is the change history.
 
 ## 1.58.0 — 2026-12-13
 
-- `-P flipper:<port>`: microsnander talks to the I2C Bridge app through the serial port that the
-  system made of the Flipper (`-P flipper:/dev/ttyACM0`). No USB interface is claimed and
+- `-P flipper:<port>`: microsnander talks to its app on the Flipper through the serial port that
+  the system made of the Flipper (`-P flipper:/dev/ttyACM0`). No USB interface is claimed and
   `cdc_acm` is not detached. A port that another program has open (a terminal, qFlipper) is
   refused with a message that says so. A plain `-P flipper` on Linux is as before.
 - macOS: `-P flipper` goes through the serial port by itself, the one port that matches
@@ -20,7 +20,7 @@ from every push to `main`; this file is the change history.
 
 ## 1.57.0 — 2026-12-12
 
-- `-P flipper`: a Flipper Zero with the I2C Bridge app is the I2C master of the SigmaStar ISP
+- `-P flipper`: a Flipper Zero with the microsnander app is the I2C master of the SigmaStar ISP
   (`-m sigmastar`) and of `-q`, on its pins 15 (SDA) and 16 (SCL). microsnander talks to the app
   over the USB serial port of the Flipper (`0483:5740`): `cdc_acm` lets the port go for the run
   and gets it back after. Up to 64 bytes a transaction; `-S` takes `20K`, `100K` and `400K`. The

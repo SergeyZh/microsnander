@@ -218,7 +218,7 @@ microsnander [options]
  -c <filename>  compare the chip with the file, nothing written (from -a, as long as
                 the file or -l)
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
-                flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and
+                flipper: a Flipper Zero with the microsnander app, for -m sigmastar and
                 -q only (never chosen by auto); flipper:<port>: through its serial
                 port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
@@ -620,7 +620,7 @@ ISP-мост SoC по I2C. Так восстанавливают плату с �
   если мост не отвечает, помогает перезапуск питания платы. Чёрная плата CH341A без доработки под
   3,3 В подаёт на SDA и SCL 5 В, а UART SoC на это не рассчитан.
 - I2C — от CH341A или CH347 (CH347T в режиме 1, CH347F), программатор выбирается как обычно:
-  `-P` или сам; у программаторов EZP I2C нет. Либо Flipper Zero с приложением I2C Bridge,
+  `-P` или сам; у программаторов EZP I2C нет. Либо Flipper Zero с приложением microsnander,
   с `-P flipper` ([ниже](#через-flipper-zero)).
 - `-S` в этом режиме — частота I2C: `20K`, `100K` (по умолчанию), `400K`, `750K`.
 - `-q` выводит адреса I2C, которые отвечают, — для проверки подключения (мост — `0x49`, порт
@@ -642,8 +642,8 @@ microsnander -m sigmastar -w u-boot.bin -v       # рабочий загрузч
 
 ### Через Flipper Zero
 
-Flipper Zero с приложением I2C Bridge
-([flipper-i2c-bridge](https://github.com/SergeyZh/flipper-i2c-bridge)) — ведущий I2C на USB:
+Flipper Zero с приложением microsnander
+([flipper-microsnander](https://github.com/SergeyZh/flipper-microsnander)) — ведущий I2C на USB:
 `-P flipper`. Работает только с `-m sigmastar` и `-q`: SPI у него нет, поэтому другие операции,
 `-W` и приложение для Android его не используют. Его USB ID, `0483:5740`, — это ID
 последовательного порта многих устройств на STM32, поэтому сам он не выбирается никогда:
@@ -658,10 +658,11 @@ Flipper Zero с приложением I2C Bridge
   одно оборвалось; с подтяжками 10 кОм верны 60 из 60, скорость около 25 КБ/с. Сильных подтяжек
   не добавляйте: TX SoC у Aqara G3 не может притянуть к нулю 1,8 кОм. В любом случае читайте с
   `-v`: больше байты на проводах I2C ничто не проверяет.
-- Запустите на Flipper приложение I2C Bridge до microsnander и не закрывайте его. Пока оно
-  работает, USB-порт Flipper у него (у CLI и qFlipper его нет). В Linux microsnander на время
-  работы отцепляет драйвер `cdc_acm` (`/dev/ttyACM*` пропадает) и возвращает его после. Если
-  вместо приложения отвечает CLI Flipper, microsnander скажет запустить приложение.
+- Запустите на Flipper приложение microsnander до microsnander на компьютере и не закрывайте
+  его. Пока оно работает, USB-порт Flipper у него (у CLI и qFlipper его нет). В Linux
+  microsnander на время работы отцепляет драйвер `cdc_acm` (`/dev/ttyACM*` пропадает) и
+  возвращает его после. Если вместо приложения отвечает CLI Flipper, microsnander скажет
+  запустить приложение.
 - Через последовательный порт: `-P flipper:<порт>` общается с приложением через последовательный
   порт, который система сделала из Flipper, в Linux `-P flipper:/dev/ttyACM0`. Интерфейсы USB не
   захватываются, порт остаётся у `cdc_acm`. Порт, открытый другой программой (терминал,

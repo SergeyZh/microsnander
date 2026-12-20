@@ -2,7 +2,7 @@
  * sigmastar.c — the SigmaStar (MStar) ISP: the SPI flash of a board on its
  * SoC, reached through the SoC's ISP bridge over I2C, without desoldering
  * (-m sigmastar). The I2C master is the programmer's (CH341A, CH347), or a
- * Flipper Zero with the I2C Bridge app (-P flipper): the UART of the SoC goes
+ * Flipper Zero with the microsnander app (-P flipper): the UART of the SoC goes
  * to it, TX to SDA, RX to SCL, and GND.
  *
  * The bridge answers at 0x49: 0x10 and bytes — they go out on the SPI bus;

@@ -215,7 +215,7 @@ microsnander [options]
  -c <filename>  compare the chip with the file, nothing written (from -a, as long as
                 the file or -l)
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
-                flipper: a Flipper Zero with the I2C Bridge app, for -m sigmastar and
+                flipper: a Flipper Zero with the microsnander app, for -m sigmastar and
                 -q only (never chosen by auto); flipper:<port>: through its serial
                 port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
@@ -613,8 +613,8 @@ bootloader ([OpenIPC wiki: SigmaStar unbrick](https://github.com/OpenIPC/wiki/bl
   The black CH341A board puts 5 V on SDA and SCL unless it is modified for 3.3 V: the UART of the
   SoC is not made for that.
 - The I2C master is that of the CH341A or the CH347 (CH347T in mode 1, CH347F), chosen as always
-  with `-P` or by itself; the EZP programmers have no I2C. Or a Flipper Zero with the I2C Bridge
-  app, with `-P flipper` ([below](#through-a-flipper-zero)).
+  with `-P` or by itself; the EZP programmers have no I2C. Or a Flipper Zero with the
+  microsnander app, with `-P flipper` ([below](#through-a-flipper-zero)).
 - `-S` is the I2C clock in this mode: `20K`, `100K` (default), `400K`, `750K`.
 - `-q` lists the I2C addresses that answer, to check the wiring (the bridge is at `0x49`, the
   debug port of the SoC at `0x59`, which may stay silent until it is unlocked): alone, or before
@@ -635,8 +635,8 @@ hundred KB is minutes; a whole 16 MB chip is much longer.
 
 ### Through a Flipper Zero
 
-A Flipper Zero with the I2C Bridge app
-([flipper-i2c-bridge](https://github.com/SergeyZh/flipper-i2c-bridge)) is an I2C master on USB:
+A Flipper Zero with the microsnander app
+([flipper-microsnander](https://github.com/SergeyZh/flipper-microsnander)) is an I2C master on USB:
 `-P flipper`. It works only with `-m sigmastar` and `-q`: it has no SPI, so other operations,
 `-W` and the Android app do not use it. Its USB ID, `0483:5740`, is that of the serial port of
 many STM32 devices, so it is never chosen by itself: give `-P flipper` every time.
@@ -650,10 +650,10 @@ many STM32 devices, so it is never chosen by itself: give `-P flipper` every tim
   `Status: OK` and 1 stopped; with the 10 kΩ pull-ups 60 of 60 were right, at about 25 KB/s. Add
   no strong pull-ups: the TX of the SoC of an Aqara G3 cannot pull 1.8 kΩ low. Read with `-v`
   in any case: nothing else checks the bytes on the I2C wires.
-- Start the I2C Bridge app on the Flipper before microsnander and leave it open. While it runs
-  it has the USB serial port of the Flipper (its CLI and qFlipper do not). On Linux microsnander
-  lets the `cdc_acm` driver go for the run (`/dev/ttyACM*` goes away) and gives it back after.
-  When the CLI of the Flipper answers instead of the app, it says to start the app.
+- Start the microsnander app on the Flipper before microsnander on the computer and leave it
+  open. While it runs it has the USB serial port of the Flipper (its CLI and qFlipper do not). On
+  Linux microsnander lets the `cdc_acm` driver go for the run (`/dev/ttyACM*` goes away) and gives
+  it back after. When the CLI of the Flipper answers instead of the app, it says to start the app.
 - By the serial port: `-P flipper:<port>` talks to the app through the serial port that the
   system made of the Flipper, `-P flipper:/dev/ttyACM0` on Linux. No USB interface is claimed
   and `cdc_acm` keeps the port. A port that another program has open (a terminal, qFlipper) is

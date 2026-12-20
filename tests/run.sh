@@ -12,7 +12,7 @@
 # spi_controller.c against a recording programmer (tests/spisim.c): short
 # writes held while CS is low go out in one transfer; web.c with a fake
 # flash (tests/websim.c): the requests, the operations, the dump names;
-# flipper.c (-P flipper) against a fake libusb with the I2C Bridge app of the
+# flipper.c (-P flipper) against a fake libusb with the microsnander app of the
 # Flipper Zero behind it (tests/flippersim.c): the requests, the probe, the
 # SigmaStar ISP over it, never chosen by auto, no chip search without it; and
 # the same app behind a pty for -P flipper:<port>, the serial port of the system.
