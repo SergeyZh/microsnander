@@ -19,13 +19,16 @@
  *
  * -P flipper:<port> goes through the serial port that the system made of the
  * Flipper instead (/dev/ttyACM0), with no USB of ours: the same bytes, and
- * the kernel driver keeps the port.
+ * the kernel driver keeps the port. On macOS that is the only way, also
+ * without a port named: the system's driver holds the port there and libusb
+ * gets it only as root. The port is then the one /dev/cu.usbmodemflip_*.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
  */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -72,7 +75,12 @@ static bool comm_detached, data_detached, comm_claimed, data_claimed;
 static bool greeting;			/* HELLO: a wrong answer gets its own message */
 
 /* the serial port of the system in place of the USB device */
-static char port[256];			/* -P flipper:<port>; "": none named, the USB device */
+static char port[256];			/* -P flipper:<port>; "": none named */
+#ifdef __APPLE__
+static const char *ports = "/dev/cu.usbmodemflip_";	/* none named: the one port that starts so */
+#else
+static const char *ports;		/* none named: the USB device */
+#endif
 static int tty = -1;			/* the port, open */
 static struct termios tty_was;		/* its settings, put back at the end */
 static int tty_errno;			/* of a LIBUSB_ERROR_IO of the port */
@@ -85,7 +93,7 @@ int flipper_select(const char *name)
 	return 0;
 }
 
-bool flipper_serial(void) { return *port != 0; }
+bool flipper_serial(void) { return *port || ports; }
 
 static long long now_ms(void)
 {
@@ -315,12 +323,53 @@ static void let_go(void)
 	libusb_exit(NULL);
 }
 
+/* the serial port to open: the one named, or the only one of a Flipper Zero
+   that the system has; NULL (the message printed): none, or several */
+static const char *port_name(void)
+{
+	static char one[sizeof(port)];
+	char dir[sizeof(port)];
+	const char *prefix;
+	struct dirent *e;
+	unsigned int n = 0;
+	size_t dl;
+	DIR *d;
+
+	if (*port)
+		return port;
+	if (!ports)
+		return NULL;
+	prefix = strrchr(ports, '/') + 1;
+	dl = prefix - ports;
+	if (dl >= sizeof(dir))
+		return NULL;
+	memcpy(dir, ports, dl);
+	dir[dl] = 0;
+	if ((d = opendir(dir))) {
+		while ((e = readdir(d)))
+			if (!strncmp(e->d_name, prefix, strlen(prefix)) && dl + strlen(e->d_name) < sizeof(one) && ++n == 1) {
+				memcpy(one, dir, dl);
+				strcpy(one + dl, e->d_name);
+			}
+		closedir(d);
+	}
+	if (n == 1)
+		return one;
+	if (!n)
+		printf("Programmer: no serial port of a Flipper Zero (%s*) found: connect it and start the microsnander app on it.\n", ports);
+	else
+		printf("Programmer: %u serial ports of a Flipper Zero (%s*) found; name one: -P flipper:<port>.\n", n, ports);
+	return NULL;
+}
+
 /* the serial port, open for bytes as they are */
 static int tty_open(void)
 {
-	const char *name = port;
+	const char *name = port_name();
 	struct termios t;
 
+	if (!name)
+		return -1;
 	/* O_NONBLOCK: the open of a serial port may wait for a carrier */
 	if ((tty = open(name, O_RDWR | O_NOCTTY | O_NONBLOCK)) < 0) {
 		if (errno == EBUSY)

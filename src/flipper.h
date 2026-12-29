@@ -22,7 +22,7 @@
 /* -P flipper:<port>: through this serial port of the system (/dev/ttyACM0),
    not the USB device; NULL: none named. -1: not a name */
 int flipper_select(const char *port);
-bool flipper_serial(void);		/* it goes through a serial port: one was named */
+bool flipper_serial(void);		/* it goes through a serial port: one named, or macOS */
 int flipper_init(void);			/* -1 (the message printed): not opened, or not the app */
 int flipper_shutdown(void);
 int flipper_i2c_speed(unsigned int speed);

@@ -8,7 +8,22 @@
 #   make LIBUSB=1                with libusb-1.0 instead of the usbfs code
 #                                (Debian/Ubuntu: apt-get install libusb-1.0-0-dev;
 #                                LIBUSB_CFLAGS, LIBUSB_LIBS for another one)
+#   make                         on macOS: always with libusb, there is no usbfs there
+#                                (brew install libusb; found by pkg-config or brew)
 #
+
+ifeq ($(shell uname -s),Darwin)
+LIBUSB = 1
+LIBUSB_PREFIX := $(shell pkg-config --variable=prefix libusb-1.0 2>/dev/null || brew --prefix libusb 2>/dev/null)
+LIBUSB_CFLAGS ?= -I$(LIBUSB_PREFIX)/include
+LIBUSB_LIBS ?= -L$(LIBUSB_PREFIX)/lib -lusb-1.0
+# its linker takes no -s: the binary is stripped after the link
+LINK_STRIP =
+STRIP = strip $@
+else
+LINK_STRIP = -s
+STRIP = @:
+endif
 
 ifeq ($(LIBUSB),1)
 LIBUSB_CFLAGS ?=
@@ -32,7 +47,8 @@ OBJS = flashcmd_api.o spi_controller.o spi_nand_flash.o spi_nor_flash.o programm
 all: microsnander
 
 microsnander: $(OBJS)
-	$(CC) $(ALL_CFLAGS) $(LDFLAGS) -s -o $@ $(OBJS) $(LDLIBS)
+	$(CC) $(ALL_CFLAGS) $(LDFLAGS) $(LINK_STRIP) -o $@ $(OBJS) $(LDLIBS)
+	$(STRIP)
 
 .c.o:
 	$(CC) $(ALL_CFLAGS) -c $<
@@ -42,6 +58,14 @@ USB_BACKEND = $(if $(filter 1,$(LIBUSB)),libusb,usbfs)
 usb-backend: FORCE
 	@[ "$$(cat $@ 2>/dev/null)" = "$(USB_BACKEND)" ] || echo $(USB_BACKEND) > $@
 $(OBJS): usb-backend usb.h usbfs.h
+
+# macOS: say what to install when libusb is not there, before the compiler says less
+ifeq ($(shell uname -s),Darwin)
+$(OBJS): | libusb-found
+libusb-found:
+	@echo '#include <libusb-1.0/libusb.h>' | $(CC) $(LIBUSB_CFLAGS) -E - >/dev/null 2>&1 || \
+		{ echo "libusb-1.0 is not found: brew install libusb (or set LIBUSB_CFLAGS and LIBUSB_LIBS)" >&2; exit 1; }
+endif
 
 # the page of the web mode, as a C string; @VER@ in it (the fonts' ?v=) is _VER of main.c
 VER := $(shell sed -n 's/^\#define[[:space:]]*_VER[[:space:]]*"\(.*\)"/\1/p' main.c)
@@ -60,4 +84,4 @@ web.o: web_page.h web_fonts.h
 clean:
 	rm -f *.o microsnander* web_page.h web_fonts.h web_fonts.h.tmp usb-backend
 
-.PHONY: all clean FORCE
+.PHONY: all clean libusb-found FORCE

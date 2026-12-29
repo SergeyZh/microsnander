@@ -102,7 +102,7 @@ void usage(int code)
 		" -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);\n"\
 		"                flipper: a Flipper Zero with the microsnander app, for -m sigmastar and\n"\
 		"                -q only (never chosen by auto); flipper:<port>: through its serial\n"\
-		"                port (/dev/ttyACM0)\n"\
+		"                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)\n"\
 		" -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,\n"\
 		"                937.5K, 468.75K;\n"\
 		"                of the CH341A, slow, for a chip on its board (SPI by the pins, at most\n"\

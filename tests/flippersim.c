@@ -7,8 +7,8 @@
    With it src/programmer.c (-P flipper, never auto), src/sigmastar.c (the
    attach, -q and the hint over it) and src/flashcmd_api.c (no chip search
    through it without the ISP).
-   Then the same app behind a serial port of the system (-P flipper:<port>): a
-   pty, with the app in a child process. */
+   Then the same app behind a serial port of the system (-P flipper:<port>, and
+   the port that macOS has for it): a pty, with the app in a child process. */
 #define _GNU_SOURCE		/* posix_openpt and the like */
 #include <signal.h>
 #include <stdio.h>
@@ -416,7 +416,7 @@ static int slow_answer_given_up(void)
 
 static void serial_checks(void)
 {
-	static char name[300];
+	static char name[300], dir[160], prefix[200], link1[220], link2[220];
 	int other;
 	const struct programmer *isp;
 	unsigned char id[3], out[257], in[512];
@@ -437,7 +437,9 @@ static void serial_checks(void)
 	check(!programmer_init(NULL) && programmer && !strcmp(programmer->key, "flipper") && opens == before,
 	      "programmer_init: opened with no Flipper on USB, libusb not asked");
 	check(port_raw(), "  the port takes bytes as they are: no line editing, no CR to NL, no signal bytes");
+#ifdef __linux__			/* a pty of macOS lets everyone in all the same; its serial ports do not */
 	check(geteuid() == 0 || !port_free(), "  no other program opens it meanwhile");
+#endif
 	check(flock(pts_keep, LOCK_EX | LOCK_NB) && errno == EWOULDBLOCK, "  nor locks it");
 	check(!flipper_i2c_speed(2) && flipper_i2c_speed(3) < 0, "SPEED over it: 400K taken, 750K refused");
 	check(!flipper_i2c_read(0x49, NULL, 0) && flipper_i2c_read(0x22, NULL, 0) < 0, "the probe: 0x49 answers, 0x22 does not");
@@ -463,9 +465,11 @@ static void serial_checks(void)
 	check(other >= 0 && !flock(other, LOCK_EX | LOCK_NB) && programmer_init(NULL) == -3 && tty < 0 && !port_raw() && port_free(),
 	      "a port that another program locked with flock: refused, left as it was");
 	flock(other, LOCK_UN);
+#ifdef __linux__			/* as above: a pty of macOS does not keep to it */
 	check(!ioctl(other, TIOCEXCL) && (geteuid() == 0 || (programmer_init(NULL) == -3 && tty < 0)) && !port_raw(),
 	      "  with TIOCEXCL: refused");
 	ioctl(other, TIOCNXCL);
+#endif
 	close(other);
 
 	/* the app goes (the Flipper unplugged): an error at once, no wait */
@@ -507,6 +511,28 @@ static void serial_checks(void)
 	programmer_select("flipper:/nonexistent/port");
 	check(programmer_init(NULL) == -3 && tty < 0, "a port that is not there: refused");
 
+	/* no port named where the system's driver keeps the port (macOS): the one port of a Flipper */
+	snprintf(dir, sizeof(dir), "%s/flippersim.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
+	if (!mkdtemp(dir) || serial_start()) { check(0, "a directory and a pty for the ports"); return; }
+	snprintf(prefix, sizeof(prefix), "%s/cu.usbmodemflip_", dir);
+	snprintf(link1, sizeof(link1), "%sTest1", prefix);
+	snprintf(link2, sizeof(link2), "%sTest3", prefix);
+	ports = prefix;
+	check(!programmer_select("flipper") && flipper_serial(), "no port named, macOS: the serial port all the same");
+	check(programmer_init(NULL) == -3 && tty < 0, "  no port of a Flipper: refused");
+	if (symlink(pts, link1)) fail = 1;
+	check(!programmer_init(NULL) && !flipper_i2c_read(0x49, NULL, 0) && opens == before, "  one port: that one");
+	programmer_shutdown();
+	if (symlink(pts, link2)) fail = 1;
+	check(programmer_init(NULL) == -3 && tty < 0, "  two ports: refused, one is to be named");
+	snprintf(name, sizeof(name), "flipper:%s", link2);
+	check(!programmer_select(name) && !programmer_init(NULL) && !flipper_i2c_read(0x49, NULL, 0), "  the one named, of two");
+	programmer_shutdown();
+	unlink(link1);
+	unlink(link2);
+	rmdir(dir);
+	serial_stop();
+	ports = NULL;
 	programmer_select("flipper");
 	nusbdevs = 1;
 	alarm(0);
@@ -518,6 +544,8 @@ int main(void)
 	struct flash_cmd fc;
 	unsigned char id[3], buf[200], wr[300];
 	int before, same = 1;
+
+	ports = NULL;			/* as on Linux: the USB device unless a port is named */
 
 	/* -P flipper: an I2C master only */
 	check(!programmer_select("flipper") && programmer_chosen() && !strcmp(programmer_chosen()->name, "Flipper Zero") &&

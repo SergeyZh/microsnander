@@ -91,6 +91,8 @@ Windows and macOS are not supported and will not be, but you can still work from
 the programmer into another device that runs microsnander (a router, a computer, a camera, a
 TV box on Linux) and open its [web page](#web-mode) or log in to it over SSH. If that does not
 suit you, or for EEPROM chips, which MicroSNANDer does not handle, use a native program.
+One thing does run on macOS, built from source: the SigmaStar ISP
+[through a Flipper Zero](#through-a-flipper-zero).
 
 ## Requirements
 
@@ -215,7 +217,7 @@ microsnander [options]
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
                 flipper: a Flipper Zero with the microsnander app, for -m sigmastar and
                 -q only (never chosen by auto); flipper:<port>: through its serial
-                port (/dev/ttyACM0)
+                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
@@ -658,6 +660,13 @@ many STM32 devices, so it is never chosen by itself: give `-P flipper` every tim
   program has open is refused only if that program locked it (`TIOCEXCL` or `flock`), otherwise
   both read it and answers of the app get lost. Run it once the app is open: the Flipper leaves
   USB and comes back when the app starts and when it exits, and the port with it.
+- macOS: `-P flipper` alone goes through the serial port too, the one port that matches
+  `/dev/cu.usbmodemflip_*`. With none, or with several, it says so; with several, name one:
+  `-P flipper:/dev/cu.usbmodemflip_<name>1`. The system's own driver holds the port there and
+  libusb gets it only as root; by the serial port no `sudo` and no driver is needed. There is no
+  macOS binary: `brew install libusb pkg-config`, then `make -C src` (on macOS the Makefile
+  builds with libusb by itself, there is no usbfs there). Only the Flipper Zero is checked on
+  macOS so far; the CH341A, the CH347 and the EZP are not.
 - On a board that boots by itself (an Aqara G3, SSC336Q) the bridge takes no command once the
   boot loader runs: start it from the Flipper at power-on. In the app choose "SigmaStar: start
   at power-on", then power the board on (or off and on): the app starts the bridge within

@@ -92,6 +92,8 @@ Windows и macOS не поддерживаются и поддерживатьс
 ТВ-приставка на Linux) и откройте его [веб-страницу](#веб-режим) или зайдите на него по SSH.
 Если это не подходит, а также для микросхем EEPROM, с которыми MicroSNANDer не работает,
 возьмите нативную программу.
+Одно на macOS работает, при сборке из исходников: SigmaStar ISP
+[через Flipper Zero](#через-flipper-zero).
 
 ## Требования
 
@@ -218,7 +220,7 @@ microsnander [options]
  -P <name>      programmer: ch341a, ch347, ezp, auto (default: the one connected);
                 flipper: a Flipper Zero with the microsnander app, for -m sigmastar and
                 -q only (never chosen by auto); flipper:<port>: through its serial
-                port (/dev/ttyACM0)
+                port (/dev/ttyACM0; on macOS the default, /dev/cu.usbmodemflip_*)
  -S <speed>     SPI clock of the CH347: 60M, 30M (default), 15M, 7.5M, 3.75M, 1.875M,
                 937.5K, 468.75K;
                 of the CH341A, slow, for a chip on its board (SPI by the pins, at most
@@ -668,6 +670,13 @@ Flipper Zero с приложением microsnander
   `flock`), иначе его читают обе, и ответы приложения теряются. Запускайте, когда приложение
   уже открыто: при запуске приложения и при выходе из него Flipper пропадает с USB и
   появляется снова, а с ним и порт.
+- macOS: `-P flipper` и без порта идёт через последовательный порт, тот один, что подходит под
+  `/dev/cu.usbmodemflip_*`. Если такого нет или их несколько, microsnander скажет; из нескольких
+  укажите один: `-P flipper:/dev/cu.usbmodemflip_<имя>1`. Порт там держит драйвер самой
+  системы, и libusb получает его только от root; через последовательный порт не нужны ни
+  `sudo`, ни драйвер. Готового файла для macOS нет: `brew install libusb pkg-config`, затем
+  `make -C src` (на macOS Makefile сам собирает с libusb, usbfs там нет). На macOS пока проверен
+  только Flipper Zero; CH341A, CH347 и EZP не проверены.
 - На плате, которая загружается сама (Aqara G3, SSC336Q), мост не принимает команд, когда уже
   работает загрузчик: запустите его с Flipper при включении. В приложении выберите
   «SigmaStar: start at power-on», затем включите плату (или выключите и включите): приложение
